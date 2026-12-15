@@ -1,0 +1,74 @@
+name: Reporte de error (fix)
+description: Reporta un fallo o comportamiento inesperado en el proyecto.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe el error con el mayor detalle posible para poder reproducirlo y corregirlo.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Lista previa
+      options:
+        - label: Revisé las issues existentes y confirmé que este error no está duplicado.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afectada
+      description: ¿En qué área del proyecto ocurre el error?
+      options:
+        - Usuarios
+        - Autenticación
+        - Ofertas
+        - Ordenes
+        - Certificaciones
+        - Base de datos
+        - Infraestructura
+        - Documentación
+        - Otra
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del error
+      description: ¿Qué ocurre actualmente y cuál es el impacto?
+      placeholder: |
+        Al intentar..., la aplicación devuelve...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      description: Indica los pasos exactos para reproducir el problema.
+      placeholder: |
+        1. Ir a...
+        2. Ejecutar / hacer clic en...
+        3. Observar el error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportamiento esperado
+      description: Describe qué debería ocurrir en condiciones normales.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexto adicional
+      description: Agrega logs, capturas, entorno (SO, navegador, versión) o enlaces relevantes.
+    validations:
+      required: false

@@ -1,0 +1,75 @@
+name: Tarea técnica / mantenimiento (chore, refactor, docs, test)
+description: Crea una issue para refactorizaciones, documentación, pruebas, estilo o mantenimiento.
+title: "<tipo>: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe la tarea técnica o de mantenimiento para alinear su alcance antes de implementarla.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Lista previa
+      options:
+        - label: Revisé las issues existentes y confirmé que esta tarea no está duplicada.
+          required: true
+
+  - type: dropdown
+    id: type
+    attributes:
+      label: Tipo de tarea
+      description: Selecciona el tipo según Conventional Commits (reemplaza <tipo> en el título).
+      options:
+        - refactor (Refactorización sin cambio funcional)
+        - docs (Documentación)
+        - test (Pruebas / testing)
+        - style (Formato o estilo de código)
+        - chore (Mantenimiento, configuración o tareas internas)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afectada
+      description: ¿Qué área del proyecto abarca esta tarea?
+      options:
+        - Usuarios
+        - Autenticación
+        - Ofertas
+        - Ordenes
+        - Certificaciones
+        - Base de datos
+        - Infraestructura
+        - Documentación
+        - Otra
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Descripción y alcance
+      description: ¿Qué se necesita hacer y por qué es necesario?
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación
+      description: ¿Cómo se verifica que la tarea quedó completa?
+      placeholder: |
+        - ...
+        - ...
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexto adicional
+      description: Agrega enlaces, referencias o dependencias relacionadas.
+    validations:
+      required: false

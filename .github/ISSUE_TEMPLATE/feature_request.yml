@@ -1,6 +1,6 @@
-name: Solicitud de función
-description: Sugiere una nueva función o mejora para el proyecto.
-title: "feat: "
+name: Solicitud de función (feat)
+description: Propone una nueva funcionalidad o mejora para el proyecto.
+title: "[Feature]: "
 labels:
   - enhancement
 body:
@@ -14,7 +14,7 @@ body:
     attributes:
       label: Lista previa
       options:
-        - label: Revisé las issues existentes y confirmé que esta solicitud no es duplicada.
+        - label: Revisé las issues existentes y confirmé que esta solicitud no está duplicada.
           required: true
 
   - type: dropdown
@@ -25,9 +25,14 @@ body:
       options:
         - Usuarios
         - Autenticación
-        - Ofertas
-        - Ordenes
+        - Categorías
         - Certificaciones
+        - Cuentas de cobro
+        - Órdenes
+        - Ofertas
+        - Pagos
+        - Calificaciones
+        - Auditoría
         - Base de datos
         - Infraestructura
         - Documentación
@@ -42,7 +47,7 @@ body:
       description: ¿Qué problema resuelve esta solicitud? Describe claramente la necesidad actual.
       placeholder: |
         Actualmente no es posible...
-        Cada vez que necesito... tengo que hacerlo manualmente...
+        Cada vez que se necesita... hay que hacerlo manualmente...
         La limitación que afecta el flujo es...
     validations:
       required: true
@@ -59,6 +64,28 @@ body:
 
         Resultado esperado:
           ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Criterios de aceptación
+      description: Lista verificable de condiciones que deben cumplirse para considerar la issue terminada.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests requeridos
+      description: Pruebas unitarias, de integración/API, de componentes o E2E necesarias para aprobar la issue.
+      placeholder: |
+        - [ ] Unit tests: ...
+        - [ ] Integration / E2E tests: ...
     validations:
       required: true
 
