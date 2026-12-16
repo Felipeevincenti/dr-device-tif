@@ -72,7 +72,7 @@ Todo desarrollo funcional o corrección debe respetar el ciclo **Red → Green �
 
 ## 6. Flujo de trabajo
 
-- **Fuente de verdad funcional**: consultar [Analisis de viabilidad 2 - Dr. Device.md](./Analisis%20de%20viabilidad%202%20-%20Dr.%20Device.md) para validar diccionario de datos, `CU-01`–`CU-68` y `RN-01`–`RN-44` antes de implementar.
+- **Fuente de verdad funcional**: consultar [global-spec.md](./global-spec.md) para validar diccionario de datos, `CU-01`–`CU-68` y `RN-01`–`RN-44` antes de implementar.
 - **Gestión en GitHub**: trabajar por Sprints de 15 días en el tablero del repositorio, respetando dependencias (`blocked-by`), criterios de aceptación y checklist de tests de cada issue.
 - **Git Flow**: usar `main` para versiones estables/producción y `dev` como rama de integración; cada issue se desarrolla en ramas `feature/*` o `fix/*` creadas desde `dev` (con PR hacia `dev`), y los despliegues/correcciones urgentes pasan por `release/*` o `hotfix/*` integrando en `main` y `dev`.
 - **Pull Requests (PRs)**: toda PR debe indicar explícitamente en su descripción qué issue cierra utilizando una palabra clave de GitHub (por ejemplo, `Closes #<número>` o `Fixes #<número>`), para vincular el cambio al tablero y cerrar la issue automáticamente al hacer merge.
