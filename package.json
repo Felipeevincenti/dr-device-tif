@@ -1,0 +1,16 @@
+{
+  "name": "dr-device-tif",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "build": "pnpm --filter @dr-device/backend build",
+    "typecheck": "pnpm --filter @dr-device/backend typecheck",
+    "test": "pnpm --filter @dr-device/backend test",
+    "test:unit": "pnpm --filter @dr-device/backend test:unit",
+    "test:integration": "pnpm --filter @dr-device/backend test:integration",
+    "start:dev": "pnpm --filter @dr-device/backend start:dev",
+    "migration:run": "pnpm --filter @dr-device/backend migration:run",
+    "seed:dev": "pnpm --filter @dr-device/backend seed:dev"
+  }
+}

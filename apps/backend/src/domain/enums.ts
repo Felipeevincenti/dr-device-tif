@@ -1,0 +1,46 @@
+export enum Role {
+  CUSTOMER = 'CUSTOMER',
+  TECHNICIAN = 'TECHNICIAN',
+  SUPERVISOR = 'SUPERVISOR',
+  ADMINISTRATOR = 'ADMINISTRATOR',
+}
+
+export enum CertificationStatus {
+  REJECTED = 'REJECTED',
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+}
+
+export enum OrderStatus {
+  SEARCHING = 'SEARCHING',
+  PENDING = 'PENDING',
+  IN_PROGRESS = 'IN_PROGRESS',
+  WORKING = 'WORKING',
+  CANCELED = 'CANCELED',
+  READY_TO_PAY = 'READY_TO_PAY',
+  COMPLETED = 'COMPLETED',
+}
+
+export enum OfferStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  DISCARDED = 'DISCARDED',
+  CANCELED = 'CANCELED',
+  REVOKED = 'REVOKED',
+}
+
+export enum PaymentStatus {
+  REJECTED = 'REJECTED',
+  PENDING = 'PENDING',
+  ACCREDITED = 'ACCREDITED',
+}
+
+export enum ProviderAccountStatus {
+  DISCONNECTED = 'DISCONNECTED',
+  NEEDS_REAUTH = 'NEEDS_REAUTH',
+  ACTIVE = 'ACTIVE',
+}
+
+export enum Provider {
+  MERCADO_PAGO = 'MERCADO_PAGO',
+}

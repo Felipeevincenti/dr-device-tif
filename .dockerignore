@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+.git
+.codegraph
+odd
+**/test
+apps/frontend
+global-spec.md
+*.log

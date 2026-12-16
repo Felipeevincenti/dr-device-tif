@@ -1,0 +1,144 @@
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { DataSource } from 'typeorm';
+import { createDataSource } from '../../src/infrastructure/database/data-source';
+import { seedDevelopment } from '../../src/infrastructure/database/seed-development';
+
+jest.setTimeout(180_000);
+
+describe('initial database migration', () => {
+  let container: StartedPostgreSqlContainer;
+  let dataSource: DataSource;
+  let appliedMigrations = 0;
+
+  beforeAll(async () => {
+    container = await new PostgreSqlContainer('postgres:17-alpine')
+      .withDatabase('dr_device_test')
+      .start();
+    dataSource = createDataSource({
+      host: container.getHost(),
+      port: container.getPort(),
+      user: container.getUsername(),
+      password: container.getPassword(),
+      name: container.getDatabase(),
+    });
+    await dataSource.initialize();
+    appliedMigrations = (await dataSource.runMigrations()).length;
+  });
+
+  afterAll(async () => {
+    if (dataSource?.isInitialized) await dataSource.destroy();
+    if (container) await container.stop();
+  });
+
+  it('creates all tables and enums from an empty database', async () => {
+    expect(appliedMigrations).toBe(1);
+    const tables: Array<{ tablename: string }> = await dataSource.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
+    );
+    expect(tables.map(({ tablename }) => tablename)).toEqual(
+      expect.arrayContaining([
+        'users', 'provider_accounts', 'certifications', 'categories',
+        'orders', 'offers', 'payments', 'certifications_categories',
+        'history_provider_accounts', 'history_certifications',
+        'history_categories', 'history_orders', 'history_offers', 'history_payments',
+      ]),
+    );
+
+    const enumNames: Array<{ typname: string }> = await dataSource.query(
+      "SELECT typname FROM pg_type WHERE typtype = 'e' ORDER BY typname",
+    );
+    expect(enumNames.map(({ typname }) => typname)).toEqual(
+      expect.arrayContaining([
+        'role', 'status_certifications', 'status_order', 'status_offers',
+        'status_payments', 'status_provider_accounts', 'provider',
+      ]),
+    );
+
+    const uuidPrimaryKeys: Array<{ table_name: string }> = await dataSource.query(
+      "SELECT c.table_name FROM information_schema.columns c JOIN information_schema.table_constraints tc ON tc.table_name = c.table_name AND tc.constraint_type = 'PRIMARY KEY' JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name AND kcu.table_name = c.table_name AND kcu.column_name = c.column_name WHERE c.table_schema = 'public' AND c.column_name = 'id' AND c.data_type = 'uuid'",
+    );
+    expect(uuidPrimaryKeys).toHaveLength(13);
+  });
+
+  it('enforces active-only identity uniqueness and the rating range', async () => {
+    const indexes: Array<{ indexname: string; indexdef: string }> = await dataSource.query(
+      "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'users'",
+    );
+    for (const column of ['email', 'user_name']) {
+      const index = indexes.find(({ indexname }) => indexname === `uq_users_${column}_active`);
+      expect(index?.indexdef).toContain('UNIQUE');
+      expect(index?.indexdef).toContain('WHERE (is_active = true)');
+    }
+
+    const checks: Array<{ conname: string; definition: string }> = await dataSource.query(
+      "SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = 'offers'::regclass AND contype = 'c'",
+    );
+    expect(checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ conname: 'ck_offers_rating_range' }),
+    ]));
+
+    await dataSource.query(
+      "INSERT INTO users (name, last_name, user_name, email, password, role, is_active) VALUES ('Old', 'User', 'same-name', 'same@example.test', 'hash', ARRAY['CUSTOMER']::role[], false)",
+    );
+    await dataSource.query(
+      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('New', 'User', 'same-name', 'same@example.test', 'hash', ARRAY['CUSTOMER']::role[])",
+    );
+    await expect(dataSource.query(
+      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Duplicate', 'User', 'same-name', 'other@example.test', 'hash', ARRAY['CUSTOMER']::role[])",
+    )).rejects.toThrow();
+    await expect(dataSource.query(
+      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Duplicate', 'User', 'other-name', 'same@example.test', 'hash', ARRAY['CUSTOMER']::role[])",
+    )).rejects.toThrow();
+  });
+
+  it('has foreign keys and does not replay the initial migration', async () => {
+    const foreignKeys: Array<{ count: string }> = await dataSource.query(
+      "SELECT COUNT(*)::text AS count FROM pg_constraint WHERE contype = 'f' AND connamespace = 'public'::regnamespace",
+    );
+    expect(Number(foreignKeys[0]?.count)).toBeGreaterThanOrEqual(14);
+    expect(await dataSource.runMigrations()).toHaveLength(0);
+  });
+
+  it('preserves the technician link after deactivation and rejects out-of-range ratings', async () => {
+    const [category]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO categories (name) VALUES ('Test repair') RETURNING id",
+    );
+    const [customer]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Customer', 'Test', 'customer-test', 'customer@example.test', 'hash', ARRAY['CUSTOMER']::role[]) RETURNING id",
+    );
+    const [technician]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Technician', 'Test', 'technician-test', 'technician@example.test', 'hash', ARRAY['TECHNICIAN']::role[]) RETURNING id",
+    );
+    const [order]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO orders (customer_id, technician_id, category_id, title, description, status, completed_at) VALUES ($1, $2, $3, 'Test repair', 'Completed repair', 'COMPLETED', now()) RETURNING id",
+      [customer.id, technician.id, category.id],
+    );
+    const [offer]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO offers (technician_id, order_id, price, status, rating) VALUES ($1, $2, 100, 'ACCEPTED', 1) RETURNING id",
+      [technician.id, order.id],
+    );
+
+    await dataSource.query('UPDATE users SET is_active = false WHERE id = $1', [technician.id]);
+    for (const invalidRating of [0, 6]) {
+      await expect(dataSource.query(
+        'UPDATE offers SET rating = $1 WHERE id = $2',
+        [invalidRating, offer.id],
+      )).rejects.toThrow();
+    }
+    const [retained]: Array<{ technician_id: string; rating: number }> = await dataSource.query(
+      'SELECT technician_id, rating FROM offers WHERE id = $1',
+      [offer.id],
+    );
+    expect(retained).toEqual({ technician_id: technician.id, rating: 1 });
+    await dataSource.query('UPDATE offers SET rating = 5 WHERE id = $1', [offer.id]);
+  });
+
+  it('runs the development seed twice without duplicate active categories', async () => {
+    await seedDevelopment(dataSource);
+    await seedDevelopment(dataSource);
+    const rows: Array<{ name: string }> = await dataSource.query(
+      "SELECT name FROM categories WHERE deleted_at IS NULL AND name IN ('Computers', 'Mobile devices') ORDER BY name",
+    );
+    expect(rows.map(({ name }) => name)).toEqual(['Computers', 'Mobile devices']);
+  });
+});

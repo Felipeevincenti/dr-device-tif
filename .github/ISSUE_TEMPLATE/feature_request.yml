@@ -1,0 +1,106 @@
+name: Solicitud de función (feat)
+description: Propone una nueva funcionalidad o mejora para el proyecto.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe la función solicitada con suficiente detalle para evaluar su alcance y priorizarla.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Lista previa
+      options:
+        - label: Revisé las issues existentes y confirmé que esta solicitud no está duplicada.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afectada
+      description: ¿Qué área del proyecto afectaría esta función?
+      options:
+        - Usuarios
+        - Autenticación
+        - Categorías
+        - Certificaciones
+        - Cuentas de cobro
+        - Órdenes
+        - Ofertas
+        - Pagos
+        - Calificaciones
+        - Auditoría
+        - Base de datos
+        - Infraestructura
+        - Documentación
+        - Otra
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+      description: ¿Qué problema resuelve esta solicitud? Describe claramente la necesidad actual.
+      placeholder: |
+        Actualmente no es posible...
+        Cada vez que se necesita... hay que hacerlo manualmente...
+        La limitación que afecta el flujo es...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solución propuesta
+      description: Describe la función que te gustaría tener y cómo debería comportarse.
+      placeholder: |
+        Flujo esperado:
+          1. ...
+          2. ...
+
+        Resultado esperado:
+          ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Criterios de aceptación
+      description: Lista verificable de condiciones que deben cumplirse para considerar la issue terminada.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests requeridos
+      description: Pruebas unitarias, de integración/API, de componentes o E2E necesarias para aprobar la issue.
+      placeholder: |
+        - [ ] Unit tests: ...
+        - [ ] Integration / E2E tests: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas
+      description: Describe otras soluciones o funciones que consideraste.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexto adicional
+      description: Agrega enlaces, capturas, ejemplos o cualquier otro contexto relevante.
+    validations:
+      required: false
