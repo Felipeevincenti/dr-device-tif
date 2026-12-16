@@ -1,0 +1,18 @@
+services:
+  api:
+    build:
+      target: development
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/backend/src
+          target: /app/apps/backend/src
+          initial_sync: true
+        - action: rebuild
+          path: ./apps/backend/package.json
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./pnpm-workspace.yaml

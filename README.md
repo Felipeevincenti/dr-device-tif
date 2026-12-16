@@ -1,1 +1,34 @@
-Dr Device TIF
+# Dr. Device
+
+This repository is a pnpm monorepo. Applications live under `apps/`:
+
+- `apps/backend`: NestJS API and PostgreSQL schema.
+- `apps/frontend`: reserved for the Next.js application.
+
+The backend schema follows `global-spec.md`, including active-only uniqueness for user email and username. Deactivating an account does not delete its linked records.
+
+## Development
+
+Requirements: Node.js 24+, pnpm 12.29.0, and Docker with Compose.
+
+```sh
+pnpm install --frozen-lockfile
+docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
+```
+
+Compose synchronizes backend source changes into the development container and Node.js restarts the API automatically. Package or workspace configuration changes rebuild the container. To run the production-style image locally instead, use `docker compose up --build`.
+
+The API is available at `http://localhost:3000/health`; PostgreSQL is exposed on host port 5433 (container port 5432). The credentials in `compose.yaml` are for local development only. Copy `apps/backend/.env.example` to `apps/backend/.env` when running the backend outside Compose.
+
+The API applies pending migrations when its Compose container starts. For a local backend process, run `pnpm migration:run` after configuring its `.env`. To add sample categories, run `pnpm seed:dev`; running the seed repeatedly does not duplicate active categories.
+
+## Checks
+
+Run these commands from the repository root. Integration tests start an isolated PostgreSQL container through Docker.
+
+```sh
+pnpm test:unit
+pnpm test:integration
+pnpm typecheck
+pnpm build
+```

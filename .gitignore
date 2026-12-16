@@ -47,5 +47,5 @@ Thumbs.db
 *.swp
 *.swo
 
-# Documentos locales
-Analisis de viabilidad 2 - Dr. Device.md
+# Personal Folders
+.codegraph/
