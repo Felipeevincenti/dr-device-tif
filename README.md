@@ -22,6 +22,8 @@ The API is available at `http://localhost:3000/health`; PostgreSQL is exposed on
 
 The API applies pending migrations when its Compose container starts. For a local backend process, run `pnpm migration:run` after configuring its `.env`. To add sample categories, run `pnpm seed:dev`; running the seed repeatedly does not duplicate active categories.
 
+Cloudinary storage uses `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Set them in your shell or local `.env` before uploading files; the health endpoint and database tooling do not require them. Uploads return Cloudinary's immutable `asset_id`, which is the application's file reference. The database stores its delivery URL and `public_id` as metadata. Orders accept JPEG, PNG, and WebP; certifications also accept PDF. Each file is limited to 10 MiB.
+
 ## Checks
 
 Run these commands from the repository root. Integration tests start an isolated PostgreSQL container through Docker.
