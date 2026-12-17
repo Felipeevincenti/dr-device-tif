@@ -130,9 +130,6 @@ export class CertificationEntity extends SoftDeletedEntity {
   @Column({ name: 'end_date', type: 'date', nullable: true })
   endDate!: string | null;
 
-  @Column({ type: 'text', array: true, nullable: true })
-  attachments!: string[] | null;
-
   @ManyToMany(() => CategoryEntity)
   @JoinTable({
     name: 'certifications_categories',
@@ -164,9 +161,6 @@ export class OrderEntity extends TimestampedEntity {
 
   @Column({ type: 'enum', enum: OrderStatus, enumName: 'status_order' })
   status!: OrderStatus;
-
-  @Column({ type: 'text', array: true, nullable: true })
-  images!: string[] | null;
 
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt!: Date | null;
@@ -284,9 +278,33 @@ export class PaymentHistoryEntity extends HistoryEntity {
   payment!: PaymentEntity;
 }
 
+@Entity('stored_assets')
+export class StoredAssetEntity {
+  @Column({ name: 'asset_id', type: 'text', primary: true })
+  assetId!: string;
+
+  @Column({ name: 'public_id', type: 'text' })
+  publicId!: string;
+
+  @Column({ name: 'resource_type', type: 'text' })
+  resourceType!: string;
+
+  @Column({ name: 'secure_url', type: 'text' })
+  secureUrl!: string;
+
+  @Column({ type: 'text' })
+  purpose!: string;
+
+  @Column({ name: 'order_id', type: 'uuid', nullable: true })
+  orderId!: string | null;
+
+  @Column({ name: 'certification_id', type: 'uuid', nullable: true })
+  certificationId!: string | null;
+}
+
 export const entities = [
   UserEntity, ProviderAccountEntity, CertificationEntity, CategoryEntity,
   OrderEntity, OfferEntity, PaymentEntity, ProviderAccountHistoryEntity,
   CertificationHistoryEntity, CategoryHistoryEntity, OrderHistoryEntity,
-  OfferHistoryEntity, PaymentHistoryEntity,
+  OfferHistoryEntity, PaymentHistoryEntity, StoredAssetEntity,
 ];

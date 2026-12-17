@@ -26,6 +26,9 @@ services:
       DB_USER: dr_device
       DB_PASSWORD: development_only
       DB_NAME: dr_device
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
     ports:
       - "3000:3000"
     depends_on:

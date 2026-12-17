@@ -111,7 +111,7 @@ PK \= clave primaria, FK \= clave foránea
 | status | STATUS\_CERTIFICATIONS |  | NOT NULL | Estado de revisión |
 | start\_date | DATE |  | NOT NULL | Fecha de inicio de la capacitación  |
 | end\_date | DATE |  | NULL | Fecha de finalización de la capacitación |
-| attachments | TEXT \[ \] |  | NULL | Atributo multivaluado: rutas de adjuntos |
+| attachments | relación con stored_assets |  | NULL | Adjuntos referenciados por el asset_id generado por Cloudinary |
 | created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
 | updated\_at | TIMESTAMPTZ |  | NOT NULL | Última modificación |
 | deleted\_at | TIMESTAMPTZ |  | NULL | Fecha de baja lógica |
@@ -144,7 +144,7 @@ PK \= clave primaria, FK \= clave foránea
 | title | VARCHAR(50) |  | NOT NULL | Título del pedido |
 | description | TEXT |  | NOT NULL | Detalle del pedido |
 | status | STATUS\_ORDER |  | NOT NULL | Estado de la orden |
-| images | TEXT \[ \] |  | NULL | Atributo multivaluado: ruta de las imágenes |
+| images | relación con stored_assets |  | NULL | Imágenes referenciadas por el asset_id generado por Cloudinary |
 | completed\_at | TIMESTAMPTZ |  | NULL | Fecha de finalización (solo con status COMPLETED) |
 | canceled\_at | TIMESTAMPTZ |  | NULL | Fecha de cancelación (solo con status CANCELED) |
 | created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
