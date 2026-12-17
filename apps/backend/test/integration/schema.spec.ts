@@ -31,14 +31,14 @@ describe('initial database migration', () => {
   });
 
   it('creates all tables and enums from an empty database', async () => {
-    expect(appliedMigrations).toBe(1);
+    expect(appliedMigrations).toBe(2);
     const tables: Array<{ tablename: string }> = await dataSource.query(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
     expect(tables.map(({ tablename }) => tablename)).toEqual(
       expect.arrayContaining([
         'users', 'provider_accounts', 'certifications', 'categories',
-        'orders', 'offers', 'payments', 'certifications_categories',
+        'orders', 'offers', 'payments', 'certifications_categories', 'stored_assets',
         'history_provider_accounts', 'history_certifications',
         'history_categories', 'history_orders', 'history_offers', 'history_payments',
       ]),
@@ -58,6 +58,19 @@ describe('initial database migration', () => {
       "SELECT c.table_name FROM information_schema.columns c JOIN information_schema.table_constraints tc ON tc.table_name = c.table_name AND tc.constraint_type = 'PRIMARY KEY' JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name AND kcu.table_name = c.table_name AND kcu.column_name = c.column_name WHERE c.table_schema = 'public' AND c.column_name = 'id' AND c.data_type = 'uuid'",
     );
     expect(uuidPrimaryKeys).toHaveLength(13);
+
+    const assetColumns: Array<{ column_name: string; data_type: string }> = await dataSource.query(
+      "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'stored_assets' ORDER BY column_name",
+    );
+    expect(assetColumns).toEqual(expect.arrayContaining([
+      { column_name: 'asset_id', data_type: 'text' },
+      { column_name: 'order_id', data_type: 'uuid' },
+      { column_name: 'certification_id', data_type: 'uuid' },
+    ]));
+    const legacyColumns: Array<{ table_name: string; column_name: string }> = await dataSource.query(
+      "SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'orders' AND column_name = 'images') OR (table_name = 'certifications' AND column_name = 'attachments')",
+    );
+    expect(legacyColumns).toEqual([]);
   });
 
   it('enforces active-only identity uniqueness and the rating range', async () => {
@@ -140,5 +153,15 @@ describe('initial database migration', () => {
       "SELECT name FROM categories WHERE deleted_at IS NULL AND name IN ('Computers', 'Mobile devices') ORDER BY name",
     );
     expect(rows.map(({ name }) => name)).toEqual(['Computers', 'Mobile devices']);
+  });
+
+  it('refuses to discard populated legacy image references', async () => {
+    await dataSource.undoLastMigration();
+    await dataSource.query("UPDATE orders SET images = ARRAY['legacy-image']::text[] WHERE title = 'Test repair'");
+    await expect(dataSource.runMigrations()).rejects.toThrow('Legacy asset references must be migrated before dropping columns');
+    const rows: Array<{ images: string[] }> = await dataSource.query(
+      "SELECT images FROM orders WHERE title = 'Test repair'",
+    );
+    expect(rows[0]?.images).toEqual(['legacy-image']);
   });
 });
