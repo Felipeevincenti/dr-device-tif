@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { Environment } from '../config/environment';
-import { entities } from './entities';
+import { entities } from '../persistence/typeorm/models';
 
 export function createDataSource(database: Environment['database']): DataSource {
   return new DataSource({

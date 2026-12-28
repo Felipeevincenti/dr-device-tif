@@ -31,7 +31,7 @@ describe('initial database migration', () => {
   });
 
   it('creates all tables and enums from an empty database', async () => {
-    expect(appliedMigrations).toBe(2);
+    expect(appliedMigrations).toBe(3);
     const tables: Array<{ tablename: string }> = await dataSource.query(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
@@ -39,6 +39,7 @@ describe('initial database migration', () => {
       expect.arrayContaining([
         'users', 'provider_accounts', 'certifications', 'categories',
         'orders', 'offers', 'payments', 'certifications_categories', 'stored_assets',
+        'auth_sessions', 'auth_accounts', 'auth_verifications',
         'history_provider_accounts', 'history_certifications',
         'history_categories', 'history_orders', 'history_offers', 'history_payments',
       ]),
@@ -57,7 +58,13 @@ describe('initial database migration', () => {
     const uuidPrimaryKeys: Array<{ table_name: string }> = await dataSource.query(
       "SELECT c.table_name FROM information_schema.columns c JOIN information_schema.table_constraints tc ON tc.table_name = c.table_name AND tc.constraint_type = 'PRIMARY KEY' JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name AND kcu.table_name = c.table_name AND kcu.column_name = c.column_name WHERE c.table_schema = 'public' AND c.column_name = 'id' AND c.data_type = 'uuid'",
     );
-    expect(uuidPrimaryKeys).toHaveLength(13);
+    expect(uuidPrimaryKeys).toHaveLength(16);
+
+    const userColumns: Array<{ column_name: string }> = await dataSource.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'",
+    );
+    expect(userColumns.map(({ column_name }) => column_name)).toContain('email_verified');
+    expect(userColumns.map(({ column_name }) => column_name)).not.toContain('password');
 
     const assetColumns: Array<{ column_name: string; data_type: string }> = await dataSource.query(
       "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'stored_assets' ORDER BY column_name",
@@ -91,16 +98,16 @@ describe('initial database migration', () => {
     ]));
 
     await dataSource.query(
-      "INSERT INTO users (name, last_name, user_name, email, password, role, is_active) VALUES ('Old', 'User', 'same-name', 'same@example.test', 'hash', ARRAY['CUSTOMER']::role[], false)",
+      "INSERT INTO users (name, last_name, user_name, email, role, is_active) VALUES ('Old', 'User', 'same-name', 'same@example.test', ARRAY['CUSTOMER']::role[], false)",
     );
     await dataSource.query(
-      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('New', 'User', 'same-name', 'same@example.test', 'hash', ARRAY['CUSTOMER']::role[])",
+      "INSERT INTO users (name, last_name, user_name, email, role) VALUES ('New', 'User', 'same-name', 'same@example.test', ARRAY['CUSTOMER']::role[])",
     );
     await expect(dataSource.query(
-      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Duplicate', 'User', 'same-name', 'other@example.test', 'hash', ARRAY['CUSTOMER']::role[])",
+      "INSERT INTO users (name, last_name, user_name, email, role) VALUES ('Duplicate', 'User', 'same-name', 'other@example.test', ARRAY['CUSTOMER']::role[])",
     )).rejects.toThrow();
     await expect(dataSource.query(
-      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Duplicate', 'User', 'other-name', 'same@example.test', 'hash', ARRAY['CUSTOMER']::role[])",
+      "INSERT INTO users (name, last_name, user_name, email, role) VALUES ('Duplicate', 'User', 'other-name', 'same@example.test', ARRAY['CUSTOMER']::role[])",
     )).rejects.toThrow();
   });
 
@@ -117,10 +124,10 @@ describe('initial database migration', () => {
       "INSERT INTO categories (name) VALUES ('Test repair') RETURNING id",
     );
     const [customer]: Array<{ id: string }> = await dataSource.query(
-      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Customer', 'Test', 'customer-test', 'customer@example.test', 'hash', ARRAY['CUSTOMER']::role[]) RETURNING id",
+      "INSERT INTO users (name, last_name, user_name, email, role) VALUES ('Customer', 'Test', 'customer-test', 'customer@example.test', ARRAY['CUSTOMER']::role[]) RETURNING id",
     );
     const [technician]: Array<{ id: string }> = await dataSource.query(
-      "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Technician', 'Test', 'technician-test', 'technician@example.test', 'hash', ARRAY['TECHNICIAN']::role[]) RETURNING id",
+      "INSERT INTO users (name, last_name, user_name, email, role) VALUES ('Technician', 'Test', 'technician-test', 'technician@example.test', ARRAY['TECHNICIAN']::role[]) RETURNING id",
     );
     const [order]: Array<{ id: string }> = await dataSource.query(
       "INSERT INTO orders (customer_id, technician_id, category_id, title, description, status, completed_at) VALUES ($1, $2, $3, 'Test repair', 'Completed repair', 'COMPLETED', now()) RETURNING id",
@@ -155,13 +162,58 @@ describe('initial database migration', () => {
     expect(rows.map(({ name }) => name)).toEqual(['Computers', 'Mobile devices']);
   });
 
-  it('refuses to discard populated legacy image references', async () => {
-    await dataSource.undoLastMigration();
-    await dataSource.query("UPDATE orders SET images = ARRAY['legacy-image']::text[] WHERE title = 'Test repair'");
-    await expect(dataSource.runMigrations()).rejects.toThrow('Legacy asset references must be migrated before dropping columns');
-    const rows: Array<{ images: string[] }> = await dataSource.query(
-      "SELECT images FROM orders WHERE title = 'Test repair'",
+  it('refuses to reverse auth migration while users exist', async () => {
+    await expect(dataSource.undoLastMigration()).rejects.toThrow(
+      'Cannot reverse auth tables migration while user or auth records exist',
     );
-    expect(rows[0]?.images).toEqual(['legacy-image']);
+  });
+
+  it('refuses to discard populated legacy image references and passwords on upgrade', async () => {
+    await dataSource.query('CREATE DATABASE dr_device_upgrade_test');
+    const upgradeSource = createDataSource({
+      host: container.getHost(),
+      port: container.getPort(),
+      user: container.getUsername(),
+      password: container.getPassword(),
+      name: 'dr_device_upgrade_test',
+    });
+    await upgradeSource.initialize();
+    try {
+      await upgradeSource.runMigrations();
+      await upgradeSource.undoLastMigration();
+      await upgradeSource.query(
+        "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Legacy', 'User', 'legacy-user', 'legacy@example.test', 'legacy-hash', ARRAY['CUSTOMER']::role[])",
+      );
+      await expect(upgradeSource.runMigrations()).rejects.toThrow(
+        'Existing users must be migrated before moving passwords to auth_accounts',
+      );
+      await upgradeSource.query('DELETE FROM users');
+      await upgradeSource.undoLastMigration();
+      await upgradeSource.query(
+        "INSERT INTO categories (name) VALUES ('Legacy category')",
+      );
+      const [category]: Array<{ id: string }> = await upgradeSource.query(
+        "SELECT id FROM categories WHERE name = 'Legacy category'",
+      );
+      await upgradeSource.query(
+        "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Order', 'Owner', 'order-owner', 'owner@example.test', 'legacy-hash', ARRAY['CUSTOMER']::role[])",
+      );
+      const [owner]: Array<{ id: string }> = await upgradeSource.query(
+        "SELECT id FROM users WHERE user_name = 'order-owner'",
+      );
+      await upgradeSource.query(
+        "INSERT INTO orders (customer_id, category_id, title, description, status, images) VALUES ($1, $2, 'Legacy repair', 'Repair', 'SEARCHING', ARRAY['legacy-image']::text[])",
+        [owner.id, category.id],
+      );
+      await expect(upgradeSource.runMigrations()).rejects.toThrow(
+        'Legacy asset references must be migrated before dropping columns',
+      );
+      const rows: Array<{ images: string[] }> = await upgradeSource.query(
+        "SELECT images FROM orders WHERE title = 'Legacy repair'",
+      );
+      expect(rows[0]?.images).toEqual(['legacy-image']);
+    } finally {
+      if (upgradeSource.isInitialized) await upgradeSource.destroy();
+    }
   });
 });
