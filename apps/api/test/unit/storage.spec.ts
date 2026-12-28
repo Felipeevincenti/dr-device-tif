@@ -1,24 +1,23 @@
-import { StorageService, StorageError, StoredAsset } from '../../src/application/use-cases/storage.service';
-import type { CloudinaryClient } from '../../src/application/use-cases/storage.service';
+import { StoredAsset } from '../../src/domain/entities/stored-asset.entity';
 import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
+import { StorageResourceType } from '../../src/domain/enums/storage-resource-type.enum';
+import { StorageError } from '../../src/domain/errors/storage.error';
 import type { AssetRepository } from '../../src/domain/repositories/asset.repository';
-import sharp from 'sharp';
-import { PDFDocument } from 'pdf-lib';
+import type { FileContentValidator } from '../../src/application/interfaces/file-content-validator.interface';
+import type { StorageProvider } from '../../src/application/interfaces/storage-provider.interface';
+import { DeleteAssetUseCase } from '../../src/application/use-cases/storage/delete-asset.use-case';
+import { GetAssetUrlUseCase } from '../../src/application/use-cases/storage/get-asset-url.use-case';
+import { UploadAssetUseCase } from '../../src/application/use-cases/storage/upload-asset.use-case';
 
-let png: Buffer;
-let pdf: Buffer;
-
-beforeAll(async () => {
-  png = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer();
-  const document = await PDFDocument.create();
-  document.addPage();
-  pdf = Buffer.from(await document.save());
-});
+const validPngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+const validPdfBytes = Buffer.from('%PDF-1.7');
 
 function setup() {
-  const client: jest.Mocked<CloudinaryClient> = {
+  const provider: jest.Mocked<StorageProvider> = {
     upload: jest.fn().mockResolvedValue({
-      assetId: 'cloud-asset-1', publicId: 'orders/one', resourceType: 'image',
+      assetId: 'cloud-asset-1',
+      publicId: 'orders/one',
+      resourceType: StorageResourceType.IMAGE,
       secureUrl: 'https://res.cloudinary.com/demo/image/upload/orders/one.png',
     }),
     destroy: jest.fn().mockResolvedValue(undefined),
@@ -29,91 +28,169 @@ function setup() {
     save: jest.fn(async (asset) => asset),
     delete: jest.fn().mockResolvedValue(undefined),
   };
-  return { service: new StorageService(client, repository), client, repository };
+  const validator: jest.Mocked<FileContentValidator> = {
+    validate: jest.fn().mockResolvedValue(true),
+  };
+  return {
+    upload: new UploadAssetUseCase(provider, repository, validator),
+    get: new GetAssetUrlUseCase(repository),
+    remove: new DeleteAssetUseCase(provider, repository),
+    provider,
+    repository,
+    validator,
+  };
 }
 
-describe('StorageService', () => {
-  it('rejects disallowed MIME without calling Cloudinary', async () => {
-    const { service, client } = setup();
-    await expect(service.upload({ bytes: pdf, mimeType: 'application/pdf' }, StoragePurpose.ORDER))
-      .rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
-    expect(client.upload).not.toHaveBeenCalled();
+describe('Storage use cases', () => {
+  it('rejects PDF for orders without calling validator or provider', async () => {
+    const { upload, provider, validator } = setup();
+    await expect(
+      upload.execute({ bytes: validPdfBytes, mimeType: 'application/pdf' }, StoragePurpose.ORDER),
+    ).rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
+    expect(validator.validate).not.toHaveBeenCalled();
+    expect(provider.upload).not.toHaveBeenCalled();
   });
 
-  it('rejects content that does not match its MIME', async () => {
-    const { service, client } = setup();
-    await expect(service.upload({ bytes: pdf, mimeType: 'image/png' }, StoragePurpose.ORDER))
-      .rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
-    expect(client.upload).not.toHaveBeenCalled();
+  it('rejects invalid file content reported by the validator', async () => {
+    const { upload, provider, validator } = setup();
+    validator.validate.mockResolvedValue(false);
+    await expect(
+      upload.execute({ bytes: validPngBytes, mimeType: 'image/png' }, StoragePurpose.ORDER),
+    ).rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
+    expect(provider.upload).not.toHaveBeenCalled();
   });
 
-  it('rejects truncated image and PDF content before upload', async () => {
-    const { service, client } = setup();
-    await expect(service.upload({ bytes: png.subarray(0, 16), mimeType: 'image/png' }, StoragePurpose.ORDER))
-      .rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
-    await expect(service.upload({ bytes: pdf.subarray(0, 16), mimeType: 'application/pdf' }, StoragePurpose.CERTIFICATION))
-      .rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
-    expect(client.upload).not.toHaveBeenCalled();
+  it('rejects files larger than 10 MiB before validation or upload', async () => {
+    const { upload, provider, validator } = setup();
+    await expect(
+      upload.execute(
+        { bytes: Buffer.alloc(10 * 1024 * 1024 + 1), mimeType: 'image/png' },
+        StoragePurpose.ORDER,
+      ),
+    ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
+    expect(validator.validate).not.toHaveBeenCalled();
+    expect(provider.upload).not.toHaveBeenCalled();
   });
 
-  it('rejects files larger than 10 MiB before upload', async () => {
-    const { service, client } = setup();
-    await expect(service.upload({ bytes: Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)]), mimeType: 'image/png' }, StoragePurpose.ORDER))
-      .rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
-    expect(client.upload).not.toHaveBeenCalled();
-  });
-
-  it('returns Cloudinary asset_id and saves metadata', async () => {
-    const { service, repository } = setup();
-    await expect(service.upload({ bytes: png, mimeType: 'image/png' }, StoragePurpose.ORDER))
-      .resolves.toBe('cloud-asset-1');
-    expect(repository.save).toHaveBeenCalledWith(expect.objectContaining({ assetId: 'cloud-asset-1' }));
+  it('returns asset_id and persists metadata on upload', async () => {
+    const { upload, repository } = setup();
+    await expect(
+      upload.execute({ bytes: validPngBytes, mimeType: 'image/png' }, StoragePurpose.ORDER),
+    ).resolves.toBe('cloud-asset-1');
+    expect(repository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assetId: 'cloud-asset-1',
+        resourceType: StorageResourceType.IMAGE,
+        purpose: StoragePurpose.ORDER,
+      }),
+    );
   });
 
   it('allows PDFs for certifications', async () => {
-    const { service, client } = setup();
-    await service.upload({ bytes: pdf, mimeType: 'application/pdf' }, StoragePurpose.CERTIFICATION);
-    expect(client.upload).toHaveBeenCalledWith(pdf, StoragePurpose.CERTIFICATION, 'application/pdf');
+    const { upload, provider } = setup();
+    provider.upload.mockResolvedValue({
+      assetId: 'cloud-asset-pdf',
+      publicId: 'certs/one',
+      resourceType: StorageResourceType.RAW,
+      secureUrl: 'https://res.cloudinary.com/demo/raw/upload/certs/one.pdf',
+    });
+    await expect(
+      upload.execute(
+        { bytes: validPdfBytes, mimeType: 'application/pdf' },
+        StoragePurpose.CERTIFICATION,
+      ),
+    ).resolves.toBe('cloud-asset-pdf');
+    expect(provider.upload).toHaveBeenCalledWith(
+      validPdfBytes,
+      StoragePurpose.CERTIFICATION,
+      'application/pdf',
+    );
   });
 
-  it('accepts a valid high-resolution image within the byte limit', async () => {
-    const { service } = setup();
-    const photo = await sharp({ create: { width: 6000, height: 4000, channels: 3, background: 'white' } }).jpeg().toBuffer();
-    expect(photo.length).toBeLessThanOrEqual(10 * 1024 * 1024);
-    await expect(service.upload({ bytes: photo, mimeType: 'image/jpeg' }, StoragePurpose.ORDER))
-      .resolves.toBe('cloud-asset-1');
-  });
-
-  it('wraps SDK errors without saving a reference', async () => {
-    const { service, client, repository } = setup();
-    client.upload.mockRejectedValue(new Error('secret details'));
-    await expect(service.upload({ bytes: png, mimeType: 'image/png' }, StoragePurpose.ORDER))
-      .rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
+  it('rejects provider responses with non-HTTPS URL or invalid resourceType', async () => {
+    const { upload, provider, repository } = setup();
+    provider.upload.mockResolvedValue({
+      assetId: 'cloud-asset-1',
+      publicId: 'orders/one',
+      resourceType: 'video' as StorageResourceType,
+      secureUrl: 'https://res.cloudinary.com/demo/video/upload/orders/one.mp4',
+    });
+    await expect(
+      upload.execute({ bytes: validPngBytes, mimeType: 'image/png' }, StoragePurpose.ORDER),
+    ).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
     expect(repository.save).not.toHaveBeenCalled();
   });
 
-  it('compensates a failed database save', async () => {
-    const { service, client, repository } = setup();
-    repository.save.mockRejectedValue(new Error('database failed'));
-    await expect(service.upload({ bytes: png, mimeType: 'image/png' }, StoragePurpose.ORDER))
-      .rejects.toBeInstanceOf(StorageError);
-    expect(client.destroy).toHaveBeenCalledWith('orders/one', 'image');
+  it('wraps provider errors without saving metadata', async () => {
+    const { upload, provider, repository } = setup();
+    provider.upload.mockRejectedValue(new Error('secret details'));
+    await expect(
+      upload.execute({ bytes: validPngBytes, mimeType: 'image/png' }, StoragePurpose.ORDER),
+    ).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE' });
+    expect(repository.save).not.toHaveBeenCalled();
   });
 
-  it('rejects deleting an asset that is in use by an order or certification', async () => {
-    const { service, client, repository } = setup();
+  it('compensates a failed database save by destroying remote asset', async () => {
+    const { upload, provider, repository } = setup();
+    repository.save.mockRejectedValue(new Error('database failed'));
+    await expect(
+      upload.execute({ bytes: validPngBytes, mimeType: 'image/png' }, StoragePurpose.ORDER),
+    ).rejects.toBeInstanceOf(StorageError);
+    expect(provider.destroy).toHaveBeenCalledWith('orders/one', StorageResourceType.IMAGE);
+  });
+
+  it('resolves asset URL or throws ASSET_NOT_FOUND', async () => {
+    const { get, repository } = setup();
+    await expect(get.execute('missing')).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+
     repository.findById.mockResolvedValue(
       StoredAsset.reconstitute({
         assetId: 'cloud-asset-1',
         publicId: 'orders/one',
-        resourceType: 'image',
+        resourceType: StorageResourceType.IMAGE,
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/orders/one.png',
+        purpose: StoragePurpose.ORDER,
+        orderId: null,
+        certificationId: null,
+      }),
+    );
+    await expect(get.execute('cloud-asset-1')).resolves.toBe(
+      'https://res.cloudinary.com/demo/image/upload/orders/one.png',
+    );
+  });
+
+  it('rejects deleting an asset that is in use by an order or certification', async () => {
+    const { remove, provider, repository } = setup();
+    repository.findById.mockResolvedValue(
+      StoredAsset.reconstitute({
+        assetId: 'cloud-asset-1',
+        publicId: 'orders/one',
+        resourceType: StorageResourceType.IMAGE,
         secureUrl: 'https://res.cloudinary.com/demo/image/upload/orders/one.png',
         purpose: StoragePurpose.ORDER,
         orderId: 'order-1',
         certificationId: null,
       }),
     );
-    await expect(service.delete('cloud-asset-1')).rejects.toMatchObject({ code: 'ASSET_IN_USE' });
-    expect(client.destroy).not.toHaveBeenCalled();
+    await expect(remove.execute('cloud-asset-1')).rejects.toMatchObject({ code: 'ASSET_IN_USE' });
+    expect(provider.destroy).not.toHaveBeenCalled();
+  });
+
+  it('destroys remote asset before deleting metadata', async () => {
+    const { remove, provider, repository } = setup();
+    repository.findById.mockResolvedValue(
+      StoredAsset.reconstitute({
+        assetId: 'cloud-asset-1',
+        publicId: 'orders/one',
+        resourceType: StorageResourceType.IMAGE,
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/orders/one.png',
+        purpose: StoragePurpose.ORDER,
+        orderId: null,
+        certificationId: null,
+      }),
+    );
+    await remove.execute('cloud-asset-1');
+    expect(provider.destroy).toHaveBeenCalledWith('orders/one', StorageResourceType.IMAGE);
+    expect(repository.delete).toHaveBeenCalledWith('cloud-asset-1');
   });
 });
