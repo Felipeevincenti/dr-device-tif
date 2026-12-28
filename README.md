@@ -28,11 +28,12 @@ Authentication uses `better-auth` mounted at `/api/auth/*` with `HttpOnly` sessi
 
 ## Checks
 
-Run these commands from the repository root. Integration tests start an isolated PostgreSQL container through Docker.
+Run these commands from the repository root. Integration and API E2E tests start an isolated PostgreSQL container through Docker.
 
 ```sh
 pnpm test:unit
 pnpm test:integration
+pnpm test:e2e
 pnpm typecheck
 pnpm build
 ```
