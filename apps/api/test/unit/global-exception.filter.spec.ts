@@ -1,0 +1,113 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+  type ArgumentsHost,
+} from '@nestjs/common';
+import { StorageError } from '../../src/application/services/storage.service';
+import { UserError } from '../../src/domain/entities/user.entity';
+import { GlobalExceptionFilter } from '../../src/presentation/http/filters/global-exception.filter';
+
+function createHost(url = '/test-path') {
+  const json = jest.fn();
+  const status = jest.fn().mockReturnValue({ json });
+  const response = { status };
+  const request = { url };
+  const host = {
+    switchToHttp: () => ({
+      getResponse: () => response,
+      getRequest: () => request,
+    }),
+  } as unknown as ArgumentsHost;
+  return { host, status, json };
+}
+
+describe('GlobalExceptionFilter', () => {
+  const filter = new GlobalExceptionFilter();
+
+  it('formats NestJS HttpException into ApiErrorResponse', () => {
+    const { host, status, json } = createHost('/test-protected/me');
+    filter.catch(new UnauthorizedException('Debes iniciar sesión para acceder a este recurso'), host);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Debes iniciar sesión para acceder a este recurso',
+        path: '/test-protected/me',
+        timestamp: expect.any(String),
+      }),
+    );
+  });
+
+  it('formats ForbiddenException with FORBIDDEN code', () => {
+    const { host, status, json } = createHost('/test-protected/admin');
+    filter.catch(new ForbiddenException('No tienes permisos suficientes para acceder a este recurso'), host);
+
+    expect(status).toHaveBeenCalledWith(403);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: 'No tienes permisos suficientes para acceder a este recurso',
+        path: '/test-protected/admin',
+      }),
+    );
+  });
+
+  it('formats validation array messages into message + details', () => {
+    const { host, status, json } = createHost('/orders');
+    filter.catch(new BadRequestException(['title es obligatorio', 'price debe ser positivo']), host);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 400,
+        code: 'BAD_REQUEST',
+        message: 'title es obligatorio',
+        details: [
+          { field: 'body', message: 'title es obligatorio' },
+          { field: 'body', message: 'price debe ser positivo' },
+        ],
+      }),
+    );
+  });
+
+  it('maps UserError and StorageError to domain codes and HTTP statuses', () => {
+    const userErr = createHost('/users');
+    filter.catch(new UserError('INVALID_ROLE', 'Rol inválido'), userErr.host);
+    expect(userErr.status).toHaveBeenCalledWith(400);
+    expect(userErr.json).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 400, code: 'INVALID_ROLE', message: 'Rol inválido' }),
+    );
+
+    const storageErr = createHost('/assets/1');
+    filter.catch(new StorageError('ASSET_IN_USE'), storageErr.host);
+    expect(storageErr.status).toHaveBeenCalledWith(409);
+    expect(storageErr.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 409,
+        code: 'ASSET_IN_USE',
+        message: 'El archivo está en uso y no puede eliminarse',
+      }),
+    );
+  });
+
+  it('masks unexpected errors as 500 without leaking internal messages', () => {
+    const { host, status, json } = createHost('/boom');
+    filter.catch(new Error('postgres://secret-password@db'), host);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 500,
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Error interno del servidor',
+        path: '/boom',
+      }),
+    );
+    const payload = JSON.stringify(json.mock.calls[0]?.[0]);
+    expect(payload).not.toContain('secret-password');
+  });
+});
