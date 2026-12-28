@@ -9,6 +9,7 @@
     "test": "pnpm --filter @dr-device/api test",
     "test:unit": "pnpm --filter @dr-device/api test:unit",
     "test:integration": "pnpm --filter @dr-device/api test:integration",
+    "test:e2e": "pnpm --filter @dr-device/api test:e2e",
     "start:dev": "pnpm --filter @dr-device/api start:dev",
     "migration:run": "pnpm --filter @dr-device/api migration:run",
     "seed:dev": "pnpm --filter @dr-device/api seed:dev"
