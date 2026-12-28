@@ -206,15 +206,15 @@ Son seis tablas con la misma estructura: history\_provider\_accounts, history\_c
 
 ### **StoredAssets (`stored_assets`)**
 
-Almacena los metadatos de archivos subidos a Cloudinary y su vínculo opcional exclusivo con una orden o una certificación (`CHECK`: `purpose IN ('ORDER', 'CERTIFICATION')`, `order_id IS NULL OR certification_id IS NULL`, y coherencia entre `purpose` y la FK poblada).
+Almacena los metadatos de archivos subidos a Cloudinary y su vínculo opcional exclusivo con una orden o una certificación (`CHECK`: `order_id IS NULL OR certification_id IS NULL`, y coherencia entre `purpose` y la FK poblada).
 
 | Campo | Tipo | Clave | Restricción | Descripción |
 | :---- | :---- | :---- | :---- | :---- |
 | asset\_id | TEXT | PK | NOT NULL | Identificador inmutable generado por Cloudinary |
 | public\_id | TEXT |  | NOT NULL | Identificador interno en Cloudinary (requerido para borrado) |
-| resource\_type | TEXT |  | NOT NULL | Tipo de recurso en Cloudinary (`image` o `raw` para PDF) |
+| resource\_type | ENUM (`storage_resource_type`) |  | NOT NULL | Tipo de recurso en Cloudinary (`image` o `raw` para PDF) |
 | secure\_url | TEXT |  | NOT NULL | URL HTTPS de entrega |
-| purpose | TEXT |  | NOT NULL, CHECK (`ORDER`, `CERTIFICATION`) | Propósito del archivo |
+| purpose | ENUM (`storage_purpose`) |  | NOT NULL | Propósito del archivo (`ORDER`, `CERTIFICATION`) |
 | order\_id | UUID | FK → orders | NULL | Orden dueña del archivo (solo cuando `purpose = 'ORDER'`) |
 | certification\_id | UUID | FK → certifications | NULL | Certificación dueña del archivo (solo cuando `purpose = 'CERTIFICATION'`) |
 
