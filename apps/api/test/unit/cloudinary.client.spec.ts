@@ -1,6 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorageClient } from '../../src/infrastructure/services/cloudinary.client';
 import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
+import { StorageResourceType } from '../../src/domain/enums/storage-resource-type.enum';
 
 jest.mock('cloudinary', () => ({
   v2: {
@@ -43,7 +44,13 @@ describe('CloudinaryStorageClient', () => {
 
   it('uses stored public_id and resource type for deletion', async () => {
     destroy.mockResolvedValue({ result: 'ok' });
-    await new CloudinaryStorageClient().destroy('cert/file.pdf', 'raw');
+    await new CloudinaryStorageClient().destroy('cert/file.pdf', StorageResourceType.RAW);
     expect(destroy).toHaveBeenCalledWith('cert/file.pdf', { resource_type: 'raw', invalidate: true });
+  });
+
+  it('rejects unsupported resource_type returned by Cloudinary', async () => {
+    upload.mockResolvedValue({ asset_id: 'asset-2', public_id: 'clip.mp4', resource_type: 'video', secure_url: 'https://example.test/clip.mp4' });
+    await expect(new CloudinaryStorageClient().upload(Buffer.from('video'), StoragePurpose.ORDER, 'image/png'))
+      .rejects.toThrow('Unsupported Cloudinary resource type');
   });
 });

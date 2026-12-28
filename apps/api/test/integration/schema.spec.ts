@@ -31,7 +31,7 @@ describe('initial database migration', () => {
   });
 
   it('creates all tables and enums from an empty database', async () => {
-    expect(appliedMigrations).toBe(3);
+    expect(appliedMigrations).toBe(4);
     const tables: Array<{ tablename: string }> = await dataSource.query(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
@@ -52,6 +52,7 @@ describe('initial database migration', () => {
       expect.arrayContaining([
         'role', 'status_certifications', 'status_order', 'status_offers',
         'status_payments', 'status_provider_accounts', 'provider',
+        'storage_resource_type', 'storage_purpose',
       ]),
     );
 
@@ -66,14 +67,26 @@ describe('initial database migration', () => {
     expect(userColumns.map(({ column_name }) => column_name)).toContain('email_verified');
     expect(userColumns.map(({ column_name }) => column_name)).not.toContain('password');
 
-    const assetColumns: Array<{ column_name: string; data_type: string }> = await dataSource.query(
-      "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'stored_assets' ORDER BY column_name",
+    const assetColumns: Array<{ column_name: string; data_type: string; udt_name: string }> = await dataSource.query(
+      "SELECT column_name, data_type, udt_name FROM information_schema.columns WHERE table_name = 'stored_assets' ORDER BY column_name",
     );
     expect(assetColumns).toEqual(expect.arrayContaining([
-      { column_name: 'asset_id', data_type: 'text' },
-      { column_name: 'order_id', data_type: 'uuid' },
-      { column_name: 'certification_id', data_type: 'uuid' },
+      { column_name: 'asset_id', data_type: 'text', udt_name: 'text' },
+      { column_name: 'resource_type', data_type: 'USER-DEFINED', udt_name: 'storage_resource_type' },
+      { column_name: 'purpose', data_type: 'USER-DEFINED', udt_name: 'storage_purpose' },
+      { column_name: 'order_id', data_type: 'uuid', udt_name: 'uuid' },
+      { column_name: 'certification_id', data_type: 'uuid', udt_name: 'uuid' },
     ]));
+    await expect(
+      dataSource.query(
+        "INSERT INTO stored_assets (asset_id, public_id, resource_type, secure_url, purpose) VALUES ('bad-1', 'p', 'video', 'https://example.test/v', 'ORDER')",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      dataSource.query(
+        "INSERT INTO stored_assets (asset_id, public_id, resource_type, secure_url, purpose) VALUES ('bad-2', 'p', 'image', 'https://example.test/i', 'OTHER')",
+      ),
+    ).rejects.toThrow();
     const legacyColumns: Array<{ table_name: string; column_name: string }> = await dataSource.query(
       "SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'orders' AND column_name = 'images') OR (table_name = 'certifications' AND column_name = 'attachments')",
     );
@@ -163,9 +176,31 @@ describe('initial database migration', () => {
   });
 
   it('refuses to reverse auth migration while users exist', async () => {
+    await dataSource.undoLastMigration();
     await expect(dataSource.undoLastMigration()).rejects.toThrow(
       'Cannot reverse auth tables migration while user or auth records exist',
     );
+    expect(await dataSource.runMigrations()).toHaveLength(1);
+  });
+
+  it('reverses and reapplies stored_assets enum migration preserving existing rows', async () => {
+    await dataSource.query(
+      "INSERT INTO stored_assets (asset_id, public_id, resource_type, secure_url, purpose) VALUES ('asset-enum-1', 'dr-device/orders/a', 'image', 'https://example.test/a.png', 'ORDER')",
+    );
+    await dataSource.undoLastMigration();
+    const reverted: Array<{ column_name: string; data_type: string }> = await dataSource.query(
+      "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'stored_assets' AND column_name IN ('resource_type', 'purpose') ORDER BY column_name",
+    );
+    expect(reverted).toEqual([
+      { column_name: 'purpose', data_type: 'text' },
+      { column_name: 'resource_type', data_type: 'text' },
+    ]);
+    await dataSource.runMigrations();
+    const [row]: Array<{ resource_type: string; purpose: string }> = await dataSource.query(
+      "SELECT resource_type::text, purpose::text FROM stored_assets WHERE asset_id = 'asset-enum-1'",
+    );
+    expect(row).toEqual({ resource_type: 'image', purpose: 'ORDER' });
+    await dataSource.query("DELETE FROM stored_assets WHERE asset_id = 'asset-enum-1'");
   });
 
   it('refuses to discard populated legacy image references and passwords on upgrade', async () => {
@@ -180,6 +215,7 @@ describe('initial database migration', () => {
     await upgradeSource.initialize();
     try {
       await upgradeSource.runMigrations();
+      await upgradeSource.undoLastMigration();
       await upgradeSource.undoLastMigration();
       await upgradeSource.query(
         "INSERT INTO users (name, last_name, user_name, email, password, role) VALUES ('Legacy', 'User', 'legacy-user', 'legacy@example.test', 'legacy-hash', ARRAY['CUSTOMER']::role[])",

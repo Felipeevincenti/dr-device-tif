@@ -1,9 +1,10 @@
 import type { StoragePurpose } from '../enums/storage-purpose.enum';
+import type { StorageResourceType } from '../enums/storage-resource-type.enum';
 
 export interface StoredAssetProps {
   assetId: string;
   publicId: string;
-  resourceType: string;
+  resourceType: StorageResourceType;
   secureUrl: string;
   purpose: StoragePurpose;
   orderId: string | null;
@@ -13,7 +14,7 @@ export interface StoredAssetProps {
 export class StoredAsset {
   public readonly assetId: string;
   public readonly publicId: string;
-  public readonly resourceType: string;
+  public readonly resourceType: StorageResourceType;
   public readonly secureUrl: string;
   public readonly purpose: StoragePurpose;
   public readonly orderId: string | null;

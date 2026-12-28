@@ -1,6 +1,5 @@
 import type { DataSource } from 'typeorm';
 import { StoredAsset } from '../../../../domain/entities/stored-asset.entity';
-import type { StoragePurpose } from '../../../../domain/enums/storage-purpose.enum';
 import type { AssetRepository } from '../../../../domain/repositories/asset.repository';
 import { loadEnvironment } from '../../../config/environment';
 import { createDataSource } from '../../../database/data-source';
@@ -33,7 +32,7 @@ export class TypeOrmAssetRepository
       publicId: entity.publicId,
       resourceType: entity.resourceType,
       secureUrl: entity.secureUrl,
-      purpose: entity.purpose as StoragePurpose,
+      purpose: entity.purpose,
       orderId: entity.orderId,
       certificationId: entity.certificationId,
     });
