@@ -12,6 +12,12 @@
     "test:e2e": "pnpm --filter @dr-device/api test:e2e",
     "start:dev": "pnpm --filter @dr-device/api start:dev",
     "migration:run": "pnpm --filter @dr-device/api migration:run",
-    "seed:dev": "pnpm --filter @dr-device/api seed:dev"
+    "seed:dev": "pnpm --filter @dr-device/api seed:dev",
+    "web:dev": "pnpm --filter @dr-device/web dev",
+    "web:build": "pnpm --filter @dr-device/web build",
+    "web:typecheck": "pnpm --filter @dr-device/web typecheck",
+    "web:lint": "pnpm --filter @dr-device/web lint",
+    "web:test": "pnpm --filter @dr-device/web test",
+    "web:test:e2e": "pnpm --filter @dr-device/web test:e2e"
   }
 }
