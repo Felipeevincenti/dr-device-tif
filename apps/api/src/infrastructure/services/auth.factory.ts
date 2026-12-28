@@ -249,12 +249,18 @@ export async function normalizeIncomingAuthRequest(
         }
       }
     }
-    if (typeof nextBody.phone === 'string') {
-      const trimmedPhone = nextBody.phone.trim();
-      const nextPhone = trimmedPhone || null;
-      if (nextPhone !== nextBody.phone) {
-        nextBody.phone = nextPhone;
-        changed = true;
+    if (Object.hasOwn(nextBody, 'phone')) {
+      try {
+        const normalizedPhone = User.normalizePhone(nextBody.phone);
+        if (normalizedPhone !== nextBody.phone) {
+          nextBody.phone = normalizedPhone;
+          changed = true;
+        }
+      } catch (error: unknown) {
+        if (error instanceof UserError) {
+          return badRequest(error.message, error.code);
+        }
+        throw error;
       }
     }
   }

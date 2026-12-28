@@ -102,6 +102,28 @@ describe('User domain entity', () => {
     });
   });
 
+  describe('normalizePhone (E.164)', () => {
+    it('returns null when phone is omitted, null, or blank', () => {
+      expect(User.normalizePhone(undefined)).toBeNull();
+      expect(User.normalizePhone(null)).toBeNull();
+      expect(User.normalizePhone('   ')).toBeNull();
+    });
+
+    it('strips spaces, hyphens, and parentheses and returns E.164', () => {
+      expect(User.normalizePhone('+5491155550000')).toBe('+5491155550000');
+      expect(User.normalizePhone('  +54 (9) 11 5555-0000  ')).toBe('+5491155550000');
+      expect(User.normalizePhone('+1-202-555-0199')).toBe('+12025550199');
+    });
+
+    it('rejects non-E.164 phone numbers', () => {
+      expect(() => User.normalizePhone('1155550000')).toThrow(UserError);
+      expect(() => User.normalizePhone('+05491155550000')).toThrow(UserError);
+      expect(() => User.normalizePhone('+123456')).toThrow(UserError);
+      expect(() => User.normalizePhone('+1234567890123456')).toThrow(UserError);
+      expect(() => User.normalizePhone('+54 9 11 abc-0000')).toThrow(UserError);
+    });
+  });
+
   describe('hasAnyRole (RN-39)', () => {
     it('uses OR semantics and returns true when requiredRoles is empty', () => {
       const user = User.reconstitute({ ...baseProps(), role: [Role.TECHNICIAN] });

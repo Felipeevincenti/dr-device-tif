@@ -63,7 +63,7 @@ describe('auth factory business rules', () => {
       userName: 'JuanPerez',
       email: 'juan@example.com',
       password: 'Password1',
-      phone: '+54 9 11 1234',
+      phone: '+549111234',
       role: [Role.TECHNICIAN],
     });
     expect(repo.findActiveByEmail).toHaveBeenCalledWith('juan@example.com');

@@ -168,7 +168,7 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
       lastName: 'Gomez',
       userName: 'AnaGomez',
       email: 'ana.gomez@example.com',
-      phone: '+54 9 11 5555-0000',
+      phone: '+5491155550000',
       role: [Role.CUSTOMER],
       emailVerified: false,
     });
@@ -255,6 +255,25 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
         });
       expect(badRole.status).toBe(400);
     }
+
+    const badPhone = await request(server())
+      .post('/api/auth/sign-up/email')
+      .set('Origin', FRONTEND_URL)
+      .send({
+        name: 'Phone',
+        last_name: 'Test',
+        user_name: 'PhoneTestUser',
+        email: 'phonetest@example.com',
+        password: 'Password1',
+        phone: '1155550000',
+        role: Role.CUSTOMER,
+      });
+    expect(badPhone.status).toBe(400);
+    expect(badPhone.body).toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_PHONE',
+      path: '/api/auth/sign-up/email',
+    });
 
     for (const badPassword of ['1234567', '12345678901234567']) {
       const badPass = await request(server())

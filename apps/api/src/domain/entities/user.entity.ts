@@ -37,6 +37,7 @@ export interface UserProps {
 
 const SELF_ASSIGNABLE_ROLES: ReadonlySet<Role> = new Set([Role.CUSTOMER, Role.TECHNICIAN]);
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const E164_PHONE_PATTERN = /^\+[1-9]\d{6,14}$/;
 
 export class User {
   public readonly id: string;
@@ -115,10 +116,14 @@ export class User {
     if (typeof raw !== 'string') {
       throw new UserError('INVALID_PHONE', 'El teléfono debe ser un texto válido');
     }
-    const normalized = raw.trim();
-    if (!normalized) return null;
-    if (normalized.length > 30) {
-      throw new UserError('INVALID_PHONE', 'El teléfono puede tener como máximo 30 caracteres');
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const normalized = trimmed.replace(/[\s()-]+/g, '');
+    if (!E164_PHONE_PATTERN.test(normalized)) {
+      throw new UserError(
+        'INVALID_PHONE',
+        'El teléfono debe estar en formato internacional E.164 (ej. +5491155550000)',
+      );
     }
     return normalized;
   }
