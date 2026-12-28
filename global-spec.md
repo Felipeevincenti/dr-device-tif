@@ -68,7 +68,7 @@ PK \= clave primaria, FK \= clave foránea
 | last\_name | VARCHAR(100) |  | NOT NULL | Apellido |
 | user\_name | VARCHAR(50) |  | NOT NULL, UNIQUE entre cuentas con is\_active = TRUE | Nombre de usuario; la unicidad se implementa con un índice único parcial sobre las cuentas activas |
 | email | VARCHAR(255) |  | NOT NULL, UNIQUE entre cuentas con is\_active = TRUE | Correo electrónico; la unicidad se implementa con un índice único parcial sobre las cuentas activas |
-| password | VARCHAR(255) |  | NOT NULL | Hash de la contraseña |
+| email\_verified | BOOLEAN |  | NOT NULL, DEFAULT FALSE | Indica si el correo electrónico fue verificado (`better-auth`) |
 | phone | VARCHAR(30) |  | NULL | Teléfono |
 | role | ROLE \[ \] |  | NOT NULL | Atributo multivaluado. Ej: cliente, técnico |
 | created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
@@ -76,6 +76,8 @@ PK \= clave primaria, FK \= clave foránea
 | deleted\_at | TIMESTAMPTZ |  | NULL | Fecha de baja lógica |
 | is\_active | BOOLEAN |  | NOT NULL, DEFAULT TRUE | TRUE durante la vigencia de la cuenta, incluso en los 30 días de baja lógica; FALSE al finalizar ese plazo sin reactivación. Las cuentas inactivas se conservan para auditoría. |
 | avg\_rating | NUMERIC(3,2) |  | Derivado | Promedio de offers.rating de las ofertas del técnico con calificación. Se calcula en consulta (AVG). NULL si aún no tiene calificaciones. |
+
+> **Nota de implementación (Issue #5 / `better-auth`):** el hash de contraseña reside únicamente en `auth_accounts.password` (se eliminó `users.password` para mantener una única fuente de verdad) y se agregó `users.email_verified BOOLEAN NOT NULL DEFAULT FALSE`. Las sesiones, credenciales y tokens temporales de un solo uso se almacenan en `auth_sessions`, `auth_accounts` y `auth_verifications`.
 
 ### 
 
@@ -111,7 +113,6 @@ PK \= clave primaria, FK \= clave foránea
 | status | STATUS\_CERTIFICATIONS |  | NOT NULL | Estado de revisión |
 | start\_date | DATE |  | NOT NULL | Fecha de inicio de la capacitación  |
 | end\_date | DATE |  | NULL | Fecha de finalización de la capacitación |
-| attachments | relación con stored_assets |  | NULL | Adjuntos referenciados por el asset_id generado por Cloudinary |
 | created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
 | updated\_at | TIMESTAMPTZ |  | NOT NULL | Última modificación |
 | deleted\_at | TIMESTAMPTZ |  | NULL | Fecha de baja lógica |
@@ -144,7 +145,6 @@ PK \= clave primaria, FK \= clave foránea
 | title | VARCHAR(50) |  | NOT NULL | Título del pedido |
 | description | TEXT |  | NOT NULL | Detalle del pedido |
 | status | STATUS\_ORDER |  | NOT NULL | Estado de la orden |
-| images | relación con stored_assets |  | NULL | Imágenes referenciadas por el asset_id generado por Cloudinary |
 | completed\_at | TIMESTAMPTZ |  | NULL | Fecha de finalización (solo con status COMPLETED) |
 | canceled\_at | TIMESTAMPTZ |  | NULL | Fecha de cancelación (solo con status CANCELED) |
 | created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
@@ -204,6 +204,64 @@ Son seis tablas con la misma estructura: history\_provider\_accounts, history\_c
 | certification\_id | UUID | PK, FK → certifications | NOT NULL  | Certificación |
 | category\_id | UUID | PK, FK → categories | NOT NULL  | Categoría |
 
+### **StoredAssets (`stored_assets`)**
+
+Almacena los metadatos de archivos subidos a Cloudinary y su vínculo opcional exclusivo con una orden o una certificación (`CHECK`: `purpose IN ('ORDER', 'CERTIFICATION')`, `order_id IS NULL OR certification_id IS NULL`, y coherencia entre `purpose` y la FK poblada).
+
+| Campo | Tipo | Clave | Restricción | Descripción |
+| :---- | :---- | :---- | :---- | :---- |
+| asset\_id | TEXT | PK | NOT NULL | Identificador inmutable generado por Cloudinary |
+| public\_id | TEXT |  | NOT NULL | Identificador interno en Cloudinary (requerido para borrado) |
+| resource\_type | TEXT |  | NOT NULL | Tipo de recurso en Cloudinary (`image` o `raw` para PDF) |
+| secure\_url | TEXT |  | NOT NULL | URL HTTPS de entrega |
+| purpose | TEXT |  | NOT NULL, CHECK (`ORDER`, `CERTIFICATION`) | Propósito del archivo |
+| order\_id | UUID | FK → orders | NULL | Orden dueña del archivo (solo cuando `purpose = 'ORDER'`) |
+| certification\_id | UUID | FK → certifications | NULL | Certificación dueña del archivo (solo cuando `purpose = 'CERTIFICATION'`) |
+
+### **Tablas de autenticación (`better-auth`)**
+
+#### **AuthSessions (`auth_sessions`)**
+
+| Campo | Tipo | Clave | Restricción | Descripción |
+| :---- | :---- | :---- | :---- | :---- |
+| id | UUID | PK | NOT NULL | Identificador de sesión |
+| user\_id | UUID | FK → users | NOT NULL | Usuario propietario de la sesión |
+| token | TEXT |  | NOT NULL, UNIQUE | Token de sesión |
+| expires\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de expiración de la sesión |
+| ip\_address | TEXT |  | NULL | Dirección IP de origen |
+| user\_agent | TEXT |  | NULL | User-Agent del cliente |
+| created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
+| updated\_at | TIMESTAMPTZ |  | NOT NULL | Última modificación |
+
+#### **AuthAccounts (`auth_accounts`)**
+
+| Campo | Tipo | Clave | Restricción | Descripción |
+| :---- | :---- | :---- | :---- | :---- |
+| id | UUID | PK | NOT NULL | Identificador |
+| account\_id | TEXT |  | NOT NULL, UNIQUE (provider\_id, account\_id) | Identificador de cuenta en el proveedor de autenticación |
+| provider\_id | TEXT |  | NOT NULL, UNIQUE (provider\_id, account\_id) | Proveedor de autenticación (ej. `credential`) |
+| user\_id | UUID | FK → users | NOT NULL | Usuario propietario |
+| access\_token | TEXT |  | NULL | Token de acceso (nunca expuesto) |
+| refresh\_token | TEXT |  | NULL | Token de refresco (nunca expuesto) |
+| id\_token | TEXT |  | NULL | ID token (nunca expuesto) |
+| access\_token\_expires\_at | TIMESTAMPTZ |  | NULL | Expiración del access token |
+| refresh\_token\_expires\_at | TIMESTAMPTZ |  | NULL | Expiración del refresh token |
+| scope | TEXT |  | NULL | Alcance autorizado |
+| password | TEXT |  | NULL | Hash de la contraseña (fuente única de verdad; nunca expuesto) |
+| created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
+| updated\_at | TIMESTAMPTZ |  | NOT NULL | Última modificación |
+
+#### **AuthVerifications (`auth_verifications`)**
+
+| Campo | Tipo | Clave | Restricción | Descripción |
+| :---- | :---- | :---- | :---- | :---- |
+| id | UUID | PK | NOT NULL | Identificador |
+| identifier | TEXT |  | NOT NULL | Identificador del flujo/token (ej. `reset-password:<token>`) |
+| value | TEXT |  | NOT NULL | Valor asociado (ej. `user_id`) |
+| expires\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de expiración del token temporal |
+| created\_at | TIMESTAMPTZ |  | NOT NULL | Fecha de alta |
+| updated\_at | TIMESTAMPTZ |  | NOT NULL | Última modificación |
+
 ### 
 
 ### **Valores de ENUM**
@@ -234,6 +292,10 @@ Son seis tablas con la misma estructura: history\_provider\_accounts, history\_c
 | orders\_payments | Orders – Payments | 1:N (opcional)  | payments.order\_id |
 | orders\_categories | Categories – Orders | 1:N (opcional) | orders.category\_id |
 | certifications\_categories | Categories – Certifications | N:M (opcional) | Tabla intermedia |
+| orders\_stored\_assets | Orders – StoredAssets | 1:N (opcional) | stored\_assets.order\_id |
+| certifications\_stored\_assets | Certifications – StoredAssets | 1:N (opcional) | stored\_assets.certification\_id |
+| users\_auth\_sessions | Users – AuthSessions | 1:N (opcional) | auth\_sessions.user\_id |
+| users\_auth\_accounts | Users – AuthAccounts | 1:N (opcional) | auth\_accounts.user\_id |
 | \*\_history | Entidad padre – Historial | 1:N | FK en la tabla de historial |
 
 # 

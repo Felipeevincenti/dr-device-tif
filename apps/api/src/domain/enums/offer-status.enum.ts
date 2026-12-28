@@ -1,0 +1,7 @@
+export enum OfferStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  DISCARDED = 'DISCARDED',
+  CANCELED = 'CANCELED',
+  REVOKED = 'REVOKED',
+}

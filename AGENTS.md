@@ -32,10 +32,16 @@ Guía técnica concisa para agentes y colaboradores del repositorio **Dr. Device
 El proyecto sigue **Clean Architecture** y **principios SOLID**, priorizando el **Principio de Responsabilidad Única (SRP)** y la **Inversión de Dependencias (DIP)**: el dominio no depende de frameworks, ORMs ni clientes HTTP externos.
 
 ### Backend (NestJS)
-- `domain/`: entidades de negocio, `enum`s, reglas de negocio (`RN-xx`) e interfaces/puertos de repositorios y servicios externos.
-- `application/`: casos de uso (`CU-xx`), orquestación de reglas y DTOs de entrada/salida.
-- `infrastructure/`: implementaciones TypeORM, migraciones, `better-auth`, adaptadores de Cloudinary y Mercado Pago, tareas programadas (cron).
-- `presentation/`: controllers HTTP, guards de roles, pipes de validación y manejo de errores.
+- `domain/`:
+  - `entities/`: entidades ricas de negocio puras (sin frameworks ni ORM).
+  - `enums/`: un archivo `*.enum.ts` por enum (**sin** `index.ts`).
+  - `repositories/`: `BaseRepository<TDomain, TId>` y contratos específicos (`interface` + token `Symbol`).
+  - `errors/`: clase base `DomainError` con categorías semánticas (sin códigos HTTP); subclases `<Entidad>Error` (ej. `UserError`, `StorageError`, sin redundar `Domain`).
+- `application/`: `dtos/` y `use-cases/` (orquestación de casos de uso `CU-xx`).
+- `infrastructure/`: `config/`, `database/`, `persistence/typeorm/models/` (`*.model.ts`), `persistence/typeorm/repositories/` (`BaseTypeOrmRepository` e implementaciones sin sufijo `.impl`), `services/` (adaptadores externos como Cloudinary o `better-auth`).
+- `presentation/http/`: `controllers/`, `decorators/`, `guards/`, `filters/` (`GlobalExceptionFilter`), `contracts/` (`ApiErrorResponse`, `PaginatedResponse<T>`), `modules/`.
+
+> **Convención DI en NestJS:** definir contratos con **`interface` + token `Symbol` + `@Inject(TOKEN)`** (evitar `abstract class` como token y *magic strings*).
 
 ### Frontend (Next.js)
 - `components/`: componentes presentacionales puros; reciben datos y callbacks por props.
@@ -51,6 +57,8 @@ El proyecto sigue **Clean Architecture** y **principios SOLID**, priorizando el 
 
 - **Cero `any` por defecto**: evita el tipo `any` (explícito o implícito). Cuando desconozcas la forma de un dato externo, utiliza `unknown` y aplica *type guards*, DTOs validados (`class-validator`) o narrowing explícito. `any` queda reservado únicamente como último recurso, acompañado de un comentario que justifique por qué no pudo tiparse.
 - **Usar `enum` para opciones cerradas**: ante múltiples estados, roles o variantes fijas, define un `enum` de TypeScript alineado al DER en lugar de usar *magic strings* (`ROLE`, `STATUS_ORDER`, `STATUS_OFFERS`, `STATUS_CERTIFICATIONS`, `STATUS_PAYMENTS`, `STATUS_PROVIDER_ACCOUNTS`, `PROVIDER`).
+- **Contrato REST directo**: devolver el recurso directo en `200`/`201` (sin envelope `{ success, data }`), `PaginatedResponse<T>` (`{ data, meta: { page, limit, total, totalPages } }`) en listados paginados, y `ApiErrorResponse` (`statusCode`, `code`, `message`, `details?`, `path`, `timestamp`) para todo error `4xx`/`5xx` (generado por `GlobalExceptionFilter` usando `instanceof DomainError`, y alineado también en rutas fuera de NestJS como `/api/auth/*`).
+- **Idioma y nombres en HTTP**: código, archivos, identificadores y códigos de error (`code`) en **inglés**; campos de entrada HTTP en **`snake_case` minúscula** alineados a [global-spec.md](./global-spec.md); mensajes públicos (`message`) en **español neutral**.
 - **Funciones pequeñas y sin duplicación**: extrae validaciones compartidas, reglas de transición y mapeos en helpers/servicios reutilizables.
 - **Seguridad y auditoría**: jamás expongas `password`, `access_token` ni `refresh_token` en respuestas HTTP, logs ni tablas `history_*` (`RN-27`).
 
