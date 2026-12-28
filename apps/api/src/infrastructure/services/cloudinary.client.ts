@@ -1,5 +1,6 @@
 import { v2 as cloudinary } from 'cloudinary';
-import { CloudinaryClient, StoragePurpose } from '../../application/storage.service';
+import type { CloudinaryClient } from '../../application/services/storage.service';
+import { StoragePurpose } from '../../domain/enums/storage-purpose.enum';
 
 export class CloudinaryStorageClient implements CloudinaryClient {
   private configure(): void {
@@ -29,9 +30,16 @@ export class CloudinaryStorageClient implements CloudinaryClient {
 
   async destroy(publicId: string, resourceType: string): Promise<void> {
     this.configure();
-    const response: unknown = await cloudinary.uploader.destroy(publicId, { resource_type: resourceType, invalidate: true });
-    if (!response || typeof response !== 'object' || !('result' in response) ||
-        response.result !== 'ok' && response.result !== 'not found') {
+    const response: unknown = await cloudinary.uploader.destroy(publicId, {
+      resource_type: resourceType,
+      invalidate: true,
+    });
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      !('result' in response) ||
+      (response.result !== 'ok' && response.result !== 'not found')
+    ) {
       throw new Error('Cloudinary deletion failed');
     }
   }

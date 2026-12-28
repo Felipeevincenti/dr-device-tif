@@ -1,8 +1,10 @@
 import { Test } from '@nestjs/testing';
-import { StorageModule } from '../../src/infrastructure/storage/storage.module';
-import { CloudinaryStorageClient } from '../../src/infrastructure/storage/cloudinary.client';
-import { TypeOrmAssetRepository } from '../../src/infrastructure/storage/typeorm-asset.repository';
-import { StoragePurpose, StorageService, StoredAsset } from '../../src/application/storage.service';
+import { StorageService } from '../../src/application/services/storage.service';
+import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
+import type { StoredAsset } from '../../src/domain/entities/stored-asset.entity';
+import { TypeOrmAssetRepository } from '../../src/infrastructure/persistence/typeorm/repositories/asset.repository';
+import { CloudinaryStorageClient } from '../../src/infrastructure/services/cloudinary.client';
+import { StorageModule } from '../../src/presentation/http/modules/storage.module';
 import sharp from 'sharp';
 
 describe('StorageModule with mocked Cloudinary adapter', () => {
@@ -16,9 +18,10 @@ describe('StorageModule with mocked Cloudinary adapter', () => {
       destroy: jest.fn().mockResolvedValue(undefined),
     };
     const repository = {
-      save: jest.fn(async (asset: StoredAsset) => { assets.set(asset.assetId, asset); }),
-      find: jest.fn(async (id: string) => assets.get(id) ?? null),
-      remove: jest.fn(async (id: string) => { assets.delete(id); }),
+      save: jest.fn(async (asset: StoredAsset) => { assets.set(asset.assetId, asset); return asset; }),
+      findById: jest.fn(async (id: string) => assets.get(id) ?? null),
+      findAll: jest.fn(async () => Array.from(assets.values())),
+      delete: jest.fn(async (id: string) => { assets.delete(id); }),
     };
     const moduleRef = await Test.createTestingModule({ imports: [StorageModule] })
       .overrideProvider(CloudinaryStorageClient).useValue(client)

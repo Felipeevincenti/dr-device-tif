@@ -1,6 +1,6 @@
 import { v2 as cloudinary } from 'cloudinary';
-import { CloudinaryStorageClient } from '../../src/infrastructure/storage/cloudinary.client';
-import { StoragePurpose } from '../../src/application/storage.service';
+import { CloudinaryStorageClient } from '../../src/infrastructure/services/cloudinary.client';
+import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
 
 jest.mock('cloudinary', () => ({
   v2: {

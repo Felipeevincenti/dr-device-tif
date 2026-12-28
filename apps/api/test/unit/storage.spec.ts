@@ -1,5 +1,7 @@
-import { StorageService, StorageError, StoragePurpose } from '../../src/application/storage.service';
-import type { AssetRepository, CloudinaryClient } from '../../src/application/storage.service';
+import { StorageService, StorageError, StoredAsset } from '../../src/application/services/storage.service';
+import type { CloudinaryClient } from '../../src/application/services/storage.service';
+import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
+import type { AssetRepository } from '../../src/domain/repositories/asset.repository';
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 
@@ -22,9 +24,10 @@ function setup() {
     destroy: jest.fn().mockResolvedValue(undefined),
   };
   const repository: jest.Mocked<AssetRepository> = {
-    save: jest.fn().mockResolvedValue(undefined),
-    find: jest.fn().mockResolvedValue(null),
-    remove: jest.fn().mockResolvedValue(undefined),
+    findById: jest.fn().mockResolvedValue(null),
+    findAll: jest.fn().mockResolvedValue([]),
+    save: jest.fn(async (asset) => asset),
+    delete: jest.fn().mockResolvedValue(undefined),
   };
   return { service: new StorageService(client, repository), client, repository };
 }
@@ -95,5 +98,22 @@ describe('StorageService', () => {
     await expect(service.upload({ bytes: png, mimeType: 'image/png' }, StoragePurpose.ORDER))
       .rejects.toBeInstanceOf(StorageError);
     expect(client.destroy).toHaveBeenCalledWith('orders/one', 'image');
+  });
+
+  it('rejects deleting an asset that is in use by an order or certification', async () => {
+    const { service, client, repository } = setup();
+    repository.findById.mockResolvedValue(
+      StoredAsset.reconstitute({
+        assetId: 'cloud-asset-1',
+        publicId: 'orders/one',
+        resourceType: 'image',
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/orders/one.png',
+        purpose: StoragePurpose.ORDER,
+        orderId: 'order-1',
+        certificationId: null,
+      }),
+    );
+    await expect(service.delete('cloud-asset-1')).rejects.toMatchObject({ code: 'ASSET_IN_USE' });
+    expect(client.destroy).not.toHaveBeenCalled();
   });
 });
