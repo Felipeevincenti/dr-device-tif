@@ -539,6 +539,16 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
     expect(reg.status).toBe(200);
     const activeCookies = cookieHeader(extractCookies(reg.headers['set-cookie']));
 
+    // Missing or malformed email returns 400 INVALID_EMAIL.
+    for (const payload of [{}, { email: '' }, { email: 'not-an-email' }]) {
+      const invalidReset = await request(server())
+        .post('/api/auth/request-password-reset')
+        .set('Origin', FRONTEND_URL)
+        .send(payload);
+      expect(invalidReset.status).toBe(400);
+      expect(invalidReset.body.code).toBe('INVALID_EMAIL');
+    }
+
     // Unknown email returns generic 200 without invoking callback.
     const unknownReset = await request(server())
       .post('/api/auth/request-password-reset')

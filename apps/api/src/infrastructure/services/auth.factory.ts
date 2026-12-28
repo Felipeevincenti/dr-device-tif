@@ -223,6 +223,18 @@ export async function normalizeIncomingAuthRequest(
     const camelError = rejectUnexpectedCamelCase(body, ['redirectTo']);
     if (camelError) return badRequest(camelError);
     changed = mapSnakeCaseKey(body, nextBody, 'redirect_to', 'redirectTo') || changed;
+    try {
+      const normalizedEmail = User.normalizeEmail(nextBody.email);
+      if (normalizedEmail !== nextBody.email) {
+        nextBody.email = normalizedEmail;
+        changed = true;
+      }
+    } catch (error: unknown) {
+      if (error instanceof UserError) {
+        return badRequest(error.message, error.code);
+      }
+      throw error;
+    }
   }
 
   if (pathname === '/api/auth/reset-password') {
@@ -460,12 +472,14 @@ export async function createAuthInstance(
               ...ctx.body,
               email,
             };
-          } catch {
-            // Return generic response to avoid revealing email validity or existence.
-            return ctx.json({
-              status: true,
-              message: GENERIC_PASSWORD_RESET_MESSAGE,
-            });
+          } catch (error: unknown) {
+            if (error instanceof UserError) {
+              throw new modules.APIError('BAD_REQUEST', {
+                code: error.code,
+                message: error.message,
+              });
+            }
+            throw error;
           }
           return;
         }

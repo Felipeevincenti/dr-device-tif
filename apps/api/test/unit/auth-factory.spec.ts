@@ -276,4 +276,32 @@ describe('auth factory business rules', () => {
       });
     }
   });
+
+  it('requires a valid email on request-password-reset and normalizes it', async () => {
+    for (const payload of [{}, { email: '' }, { email: 'not-an-email' }]) {
+      const req = new Request('http://localhost:3000/api/auth/request-password-reset', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const result = await normalizeIncomingAuthRequest(req);
+      expect('errorResponse' in result).toBe(true);
+      if ('errorResponse' in result) {
+        expect(result.errorResponse.status).toBe(400);
+        const body = (await result.errorResponse.json()) as { code: string };
+        expect(body.code).toBe('INVALID_EMAIL');
+      }
+    }
+
+    const validReq = new Request('http://localhost:3000/api/auth/request-password-reset', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: ' MIA@Example.com ' }),
+    });
+    const validResult = await normalizeIncomingAuthRequest(validReq);
+    expect('request' in validResult).toBe(true);
+    if ('request' in validResult) {
+      expect(await validResult.request.json()).toEqual({ email: 'mia@example.com' });
+    }
+  });
 });
