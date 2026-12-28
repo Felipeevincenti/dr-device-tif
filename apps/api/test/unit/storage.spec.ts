@@ -1,5 +1,5 @@
-import { StorageService, StorageError, StoredAsset } from '../../src/application/services/storage.service';
-import type { CloudinaryClient } from '../../src/application/services/storage.service';
+import { StorageService, StorageError, StoredAsset } from '../../src/application/use-cases/storage.service';
+import type { CloudinaryClient } from '../../src/application/use-cases/storage.service';
 import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
 import type { AssetRepository } from '../../src/domain/repositories/asset.repository';
 import sharp from 'sharp';

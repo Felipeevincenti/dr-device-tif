@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { StorageService } from '../../../application/services/storage.service';
+import { StorageService } from '../../../application/use-cases/storage.service';
 import { ASSET_REPOSITORY } from '../../../domain/repositories/asset.repository';
 import { TypeOrmAssetRepository } from '../../../infrastructure/persistence/typeorm/repositories/asset.repository';
 import { CloudinaryStorageClient } from '../../../infrastructure/services/cloudinary.client';

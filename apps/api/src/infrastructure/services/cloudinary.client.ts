@@ -1,5 +1,5 @@
 import { v2 as cloudinary } from 'cloudinary';
-import type { CloudinaryClient } from '../../application/services/storage.service';
+import type { CloudinaryClient } from '../../application/use-cases/storage.service';
 import { StoragePurpose } from '../../domain/enums/storage-purpose.enum';
 
 export class CloudinaryStorageClient implements CloudinaryClient {

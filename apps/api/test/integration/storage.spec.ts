@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { StorageService } from '../../src/application/services/storage.service';
+import { StorageService } from '../../src/application/use-cases/storage.service';
 import { StoragePurpose } from '../../src/domain/enums/storage-purpose.enum';
 import type { StoredAsset } from '../../src/domain/entities/stored-asset.entity';
 import { TypeOrmAssetRepository } from '../../src/infrastructure/persistence/typeorm/repositories/asset.repository';

@@ -37,7 +37,7 @@ El proyecto sigue **Clean Architecture** y **principios SOLID**, priorizando el 
   - `enums/`: un archivo `*.enum.ts` por enum (**sin** `index.ts`).
   - `repositories/`: `BaseRepository<TDomain, TId>` y contratos específicos (`interface` + token `Symbol`).
   - `errors/`: clase base `DomainError` con categorías semánticas (sin códigos HTTP); subclases `<Entidad>Error` (ej. `UserError`, `StorageError`, sin redundar `Domain`).
-- `application/`: `dtos/`, `services/` y `use-cases/` (orquestación de casos de uso `CU-xx`).
+- `application/`: `dtos/` y `use-cases/` (orquestación de casos de uso `CU-xx`).
 - `infrastructure/`: `config/`, `database/`, `persistence/typeorm/models/` (`*.model.ts`), `persistence/typeorm/repositories/` (`BaseTypeOrmRepository` e implementaciones sin sufijo `.impl`), `services/` (adaptadores externos como Cloudinary o `better-auth`).
 - `presentation/http/`: `controllers/`, `decorators/`, `guards/`, `filters/` (`GlobalExceptionFilter`), `contracts/` (`ApiErrorResponse`, `PaginatedResponse<T>`), `modules/`.
 

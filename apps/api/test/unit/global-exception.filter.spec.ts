@@ -4,7 +4,7 @@ import {
   UnauthorizedException,
   type ArgumentsHost,
 } from '@nestjs/common';
-import { StorageError } from '../../src/application/services/storage.service';
+import { StorageError } from '../../src/application/use-cases/storage.service';
 import { UserError } from '../../src/domain/entities/user.entity';
 import { GlobalExceptionFilter } from '../../src/presentation/http/filters/global-exception.filter';
 
