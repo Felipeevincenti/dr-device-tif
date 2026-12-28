@@ -5,11 +5,11 @@ services:
     develop:
       watch:
         - action: sync
-          path: ./apps/backend/src
-          target: /app/apps/backend/src
+          path: ./apps/api/src
+          target: /app/apps/api/src
           initial_sync: true
         - action: rebuild
-          path: ./apps/backend/package.json
+          path: ./apps/api/package.json
         - action: rebuild
           path: ./pnpm-lock.yaml
         - action: rebuild

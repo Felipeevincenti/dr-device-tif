@@ -1,5 +1,5 @@
 {
-  "name": "@dr-device/backend",
+  "name": "@dr-device/api",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.29.0",
@@ -19,8 +19,10 @@
     "@nestjs/common": "11.1.13",
     "@nestjs/core": "11.1.13",
     "@nestjs/platform-express": "11.1.13",
+    "better-auth": "1.7.31",
     "cloudinary": "2.12.0",
     "dotenv": "18.0.10",
+    "express": "5.2.1",
     "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@nestjs/testing": "11.1.13",
     "@testcontainers/postgresql": "12.2.3",
+    "@types/express": "5.0.6",
     "@types/jest": "29.5.14",
     "@types/node": "24.19.5",
     "@types/supertest": "7.2.1",

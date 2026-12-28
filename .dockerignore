@@ -6,6 +6,6 @@
 .codegraph
 odd
 **/test
-apps/frontend
+apps/web
 global-spec.md
 *.log
