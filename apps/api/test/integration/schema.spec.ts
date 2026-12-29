@@ -31,7 +31,7 @@ describe('initial database migration', () => {
   });
 
   it('creates all tables and enums from an empty database', async () => {
-    expect(appliedMigrations).toBe(4);
+    expect(appliedMigrations).toBe(5);
     const tables: Array<{ tablename: string }> = await dataSource.query(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
@@ -175,18 +175,72 @@ describe('initial database migration', () => {
     expect(rows.map(({ name }) => name)).toEqual(['Computers', 'Mobile devices']);
   });
 
+  it('enforces case-insensitive active-only category name uniqueness and handles rollback safely', async () => {
+    const indexes: Array<{ indexname: string; indexdef: string }> = await dataSource.query(
+      "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'categories'",
+    );
+    const activeNameIndex = indexes.find(
+      ({ indexname }) => indexname === 'uq_categories_active_name',
+    );
+    expect(activeNameIndex?.indexdef).toContain('UNIQUE');
+    expect(activeNameIndex?.indexdef.toLowerCase()).toContain('lower');
+    expect(activeNameIndex?.indexdef).toContain('WHERE (deleted_at IS NULL)');
+
+    const [laptops]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO categories (name) VALUES ('Laptops') RETURNING id",
+    );
+    await expect(
+      dataSource.query("INSERT INTO categories (name) VALUES ('laptops')"),
+    ).rejects.toThrow();
+
+    await dataSource.query('UPDATE categories SET deleted_at = now() WHERE id = $1', [laptops.id]);
+    const [laptopsLower]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO categories (name) VALUES ('laptops') RETURNING id",
+    );
+
+    await dataSource.undoLastMigration();
+    const revertedIndexes: Array<{ indexname: string; indexdef: string }> = await dataSource.query(
+      "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'categories'",
+    );
+    const revertedIndex = revertedIndexes.find(
+      ({ indexname }) => indexname === 'uq_categories_active_name',
+    );
+    expect(revertedIndex?.indexdef).toContain('UNIQUE');
+    expect(revertedIndex?.indexdef.toLowerCase()).not.toContain('lower');
+    expect(revertedIndex?.indexdef).toContain('WHERE (deleted_at IS NULL)');
+
+    await dataSource.query("INSERT INTO categories (name) VALUES ('Phones')");
+    const [phonesLower]: Array<{ id: string }> = await dataSource.query(
+      "INSERT INTO categories (name) VALUES ('phones') RETURNING id",
+    );
+
+    await expect(dataSource.runMigrations()).rejects.toThrow(
+      'Existing active categories contain case-insensitive duplicate names',
+    );
+
+    await dataSource.query('DELETE FROM categories WHERE id = $1', [phonesLower.id]);
+    expect(await dataSource.runMigrations()).toHaveLength(1);
+
+    await dataSource.query("DELETE FROM categories WHERE name IN ('Phones') OR id IN ($1, $2)", [
+      laptops.id,
+      laptopsLower.id,
+    ]);
+  });
+
   it('refuses to reverse auth migration while users exist', async () => {
+    await dataSource.undoLastMigration();
     await dataSource.undoLastMigration();
     await expect(dataSource.undoLastMigration()).rejects.toThrow(
       'Cannot reverse auth tables migration while user or auth records exist',
     );
-    expect(await dataSource.runMigrations()).toHaveLength(1);
+    expect(await dataSource.runMigrations()).toHaveLength(2);
   });
 
   it('reverses and reapplies stored_assets enum migration preserving existing rows', async () => {
     await dataSource.query(
       "INSERT INTO stored_assets (asset_id, public_id, resource_type, secure_url, purpose) VALUES ('asset-enum-1', 'dr-device/orders/a', 'image', 'https://example.test/a.png', 'ORDER')",
     );
+    await dataSource.undoLastMigration();
     await dataSource.undoLastMigration();
     const reverted: Array<{ column_name: string; data_type: string }> = await dataSource.query(
       "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'stored_assets' AND column_name IN ('resource_type', 'purpose') ORDER BY column_name",
@@ -215,6 +269,7 @@ describe('initial database migration', () => {
     await upgradeSource.initialize();
     try {
       await upgradeSource.runMigrations();
+      await upgradeSource.undoLastMigration();
       await upgradeSource.undoLastMigration();
       await upgradeSource.undoLastMigration();
       await upgradeSource.query(
