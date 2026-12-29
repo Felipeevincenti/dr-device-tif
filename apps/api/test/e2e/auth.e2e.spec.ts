@@ -184,7 +184,7 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
     ).toBe(true);
 
     // Ensure non-auth JSON routes still parse request bodies with bodyParser: false.
-    const echo = await request(server()).post('/test-protected/echo').send({ ping: 'pong' });
+    const echo = await request(server()).post('/api/test-protected/echo').send({ ping: 'pong' });
     expect(echo.status).toBe(201);
     expect(echo.body).toEqual({ ping: 'pong' });
   });
@@ -340,33 +340,35 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
 
     const cookies = cookieHeader(extractCookies(login.headers['set-cookie']));
 
-    const noAuth = await request(server()).get('/test-protected/me');
+    const noAuth = await request(server()).get('/api/test-protected/me');
     expect(noAuth.status).toBe(401);
     expect(noAuth.body).toMatchObject({
       statusCode: 401,
       code: 'UNAUTHORIZED',
-      path: '/test-protected/me',
+      path: '/api/test-protected/me',
       timestamp: expect.any(String),
     });
 
-    const me = await request(server()).get('/test-protected/me').set('Cookie', cookies);
+    const me = await request(server()).get('/api/test-protected/me').set('Cookie', cookies);
     expect(me.status).toBe(200);
     expect(me.body.email).toBe('ana.gomez@example.com');
     expect(me.body.role).toEqual([Role.CUSTOMER]);
     expect(me.body.emailVerified).toBe(false);
     assertNoSecrets(me.body);
 
-    const adminForbidden = await request(server()).get('/test-protected/admin').set('Cookie', cookies);
+    const adminForbidden = await request(server())
+      .get('/api/test-protected/admin')
+      .set('Cookie', cookies);
     expect(adminForbidden.status).toBe(403);
     expect(adminForbidden.body).toMatchObject({
       statusCode: 403,
       code: 'FORBIDDEN',
-      path: '/test-protected/admin',
+      path: '/api/test-protected/admin',
       timestamp: expect.any(String),
     });
 
     const customerAllowed = await request(server())
-      .get('/test-protected/customer-or-supervisor')
+      .get('/api/test-protected/customer-or-supervisor')
       .set('Cookie', cookies);
     expect(customerAllowed.status).toBe(200);
 
@@ -374,7 +376,9 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
     await dataSource.query(
       "UPDATE users SET role = ARRAY['CUSTOMER', 'ADMINISTRATOR']::role[] WHERE email = 'ana.gomez@example.com'",
     );
-    const adminAllowed = await request(server()).get('/test-protected/admin').set('Cookie', cookies);
+    const adminAllowed = await request(server())
+      .get('/api/test-protected/admin')
+      .set('Cookie', cookies);
     expect(adminAllowed.status).toBe(200);
 
     // Logout invalidates session and clears access.
@@ -385,7 +389,7 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
       .send({});
     expect(logout.status).toBe(200);
 
-    const afterLogout = await request(server()).get('/test-protected/me').set('Cookie', cookies);
+    const afterLogout = await request(server()).get('/api/test-protected/me').set('Cookie', cookies);
     expect(afterLogout.status).toBe(401);
   });
 
@@ -497,7 +501,9 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
 
     // Existing session cookie must also be rejected while deleted_at is set.
     const oldCookie = cookieHeader(extractCookies(reactivated.headers['set-cookie']));
-    const guardWhileDeleted = await request(server()).get('/test-protected/me').set('Cookie', oldCookie);
+    const guardWhileDeleted = await request(server())
+      .get('/api/test-protected/me')
+      .set('Cookie', oldCookie);
     expect(guardWhileDeleted.status).toBe(401);
 
     // Mark inactive (RN-35): cannot sign in, and email/userName can be reused for a new account.
@@ -583,7 +589,9 @@ describe('Auth E2E API (CU-01..CU-04, RN-13, RN-34, RN-35, RN-42)', () => {
       .send({ token, new_password: 'NewPassword2' });
     expect(confirm.status).toBe(200);
 
-    const revokedSession = await request(server()).get('/test-protected/me').set('Cookie', activeCookies);
+    const revokedSession = await request(server())
+      .get('/api/test-protected/me')
+      .set('Cookie', activeCookies);
     expect(revokedSession.status).toBe(401);
 
     const oldLogin = await request(server())

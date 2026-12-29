@@ -10,7 +10,7 @@ export async function seedDevelopment(dataSource: DataSource): Promise<void> {
     await dataSource.query(
       `INSERT INTO categories (name, description)
        VALUES ($1, $2)
-       ON CONFLICT (name) WHERE deleted_at IS NULL DO NOTHING`,
+       ON CONFLICT (LOWER(name)) WHERE deleted_at IS NULL DO NOTHING`,
       [category.name, category.description],
     );
   }

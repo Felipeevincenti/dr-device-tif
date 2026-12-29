@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   type ArgumentsHost,
 } from '@nestjs/common';
+import { CategoryError } from '../../src/domain/errors/category.error';
 import { StorageError } from '../../src/domain/errors/storage.error';
 import { UserError } from '../../src/domain/entities/user.entity';
 import { GlobalExceptionFilter } from '../../src/presentation/http/filters/global-exception.filter';
@@ -90,6 +91,41 @@ describe('GlobalExceptionFilter', () => {
         statusCode: 409,
         code: 'ASSET_IN_USE',
         message: 'El archivo está en uso y no puede eliminarse',
+      }),
+    );
+  });
+
+  it('maps CategoryError categories to HTTP 400, 404, and 409', () => {
+    const validationErr = createHost('/api/categories');
+    filter.catch(new CategoryError('INVALID_CATEGORY_NAME'), validationErr.host);
+    expect(validationErr.status).toHaveBeenCalledWith(400);
+    expect(validationErr.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 400,
+        code: 'INVALID_CATEGORY_NAME',
+        message: 'El nombre de la categoría debe tener entre 1 y 100 caracteres',
+      }),
+    );
+
+    const notFoundErr = createHost('/api/categories/550e8400-e29b-41d4-a716-446655440000');
+    filter.catch(new CategoryError('CATEGORY_NOT_FOUND'), notFoundErr.host);
+    expect(notFoundErr.status).toHaveBeenCalledWith(404);
+    expect(notFoundErr.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 404,
+        code: 'CATEGORY_NOT_FOUND',
+        message: 'No se encontró la categoría solicitada',
+      }),
+    );
+
+    const conflictErr = createHost('/api/categories');
+    filter.catch(new CategoryError('CATEGORY_ALREADY_EXISTS'), conflictErr.host);
+    expect(conflictErr.status).toHaveBeenCalledWith(409);
+    expect(conflictErr.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 409,
+        code: 'CATEGORY_ALREADY_EXISTS',
+        message: 'Ya existe una categoría activa con ese nombre',
       }),
     );
   });

@@ -18,7 +18,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
 
 Compose synchronizes backend source changes into the development container and Node.js restarts the API automatically. Package or workspace configuration changes rebuild the container. To run the production-style image locally instead, use `docker compose up --build`.
 
-The API is available at `http://localhost:3000/health`; PostgreSQL is exposed on host port 5433 (container port 5432). The credentials in `compose.yaml` are for local development only. Copy `apps/api/.env.example` to `apps/api/.env` when running the API outside Compose.
+The API is available at `http://localhost:3000/api/health`; PostgreSQL is exposed on host port 5433 (container port 5432). The credentials in `compose.yaml` are for local development only. Copy `apps/api/.env.example` to `apps/api/.env` when running the API outside Compose.
 
 The API applies pending migrations when its Compose container starts. For a local backend process, run `pnpm migration:run` after configuring its `.env`. To add sample categories, run `pnpm seed:dev`; running the seed repeatedly does not duplicate active categories.
 

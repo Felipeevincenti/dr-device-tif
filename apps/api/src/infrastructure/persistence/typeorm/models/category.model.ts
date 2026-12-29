@@ -1,8 +1,8 @@
-import { Column, Entity, Index } from 'typeorm';
+import { Column, Entity } from 'typeorm';
 import { SoftDeletedEntity } from './base.model';
 
+// Unique index uq_categories_active_name on LOWER(name) WHERE deleted_at IS NULL is managed by migration 1797431113138-CategoriesCaseInsensitiveUniqueName.ts.
 @Entity('categories')
-@Index('uq_categories_active_name', ['name'], { unique: true, where: 'deleted_at IS NULL' })
 export class CategoryEntity extends SoftDeletedEntity {
   @Column({ type: 'varchar', length: 100 })
   name!: string;
