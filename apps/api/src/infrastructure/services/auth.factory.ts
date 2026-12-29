@@ -327,6 +327,9 @@ export async function createAuthInstance(
     secret: input.authEnv.secret,
     trustedOrigins: [input.authEnv.frontendUrl],
     database,
+    // The native endpoint accepts `role`, which would let any user grant themselves
+    // privileges. Profile updates go through PATCH /api/users/me instead.
+    disabledPaths: ['/update-user'],
     user: {
       modelName: 'user',
       additionalFields: {
@@ -599,7 +602,9 @@ async function normalizeAuthErrorResponse(
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('application/json')) return response;
+  // Disabled paths answer with a plain-text 404; keep the API error contract.
+  const isNotFound = response.status === 404;
+  if (!isNotFound && !contentType.includes('application/json')) return response;
 
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   const rawCode = typeof body.code === 'string' && body.code.trim() ? body.code : '';
@@ -607,7 +612,9 @@ async function normalizeAuthErrorResponse(
   let code = rawCode || defaultAuthErrorCode(statusCode);
   let message = typeof body.message === 'string' && body.message.trim()
     ? body.message
-    : 'Error en la solicitud';
+    : isNotFound
+      ? 'Recurso no encontrado'
+      : 'Error en la solicitud';
 
   const isInvalidLoginError =
     pathname === '/api/auth/sign-in/email' &&
@@ -637,6 +644,7 @@ async function normalizeAuthErrorResponse(
 
   const headers = new Headers(response.headers);
   headers.delete('content-length');
+  headers.set('content-type', 'application/json');
   return new Response(JSON.stringify(payload), {
     status: statusCode,
     headers,
