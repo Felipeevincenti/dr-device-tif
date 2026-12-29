@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { HealthController } from '../../src/presentation/http/controllers/health.controller';
 
-describe('GET /health', () => {
+describe('GET /api/health', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -11,6 +11,7 @@ describe('GET /health', () => {
       controllers: [HealthController],
     }).compile();
     app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
     await app.init();
   });
 
@@ -18,7 +19,11 @@ describe('GET /health', () => {
     await app.close();
   });
 
-  it('returns a healthy response', async () => {
-    await request(app.getHttpServer()).get('/health').expect(200, { status: 'ok' });
+  it('returns a healthy response at /api/health', async () => {
+    await request(app.getHttpServer()).get('/api/health').expect(200, { status: 'ok' });
+  });
+
+  it('returns 404 at /health without the /api prefix', async () => {
+    await request(app.getHttpServer()).get('/health').expect(404);
   });
 });

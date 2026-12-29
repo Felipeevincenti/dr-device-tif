@@ -18,6 +18,7 @@ export function configureHttpApp(
   modules: BetterAuthModules,
   frontendUrl: string,
 ): void {
+  app.setGlobalPrefix('api');
   app.enableCors({
     origin: frontendUrl,
     credentials: true,
@@ -29,7 +30,7 @@ export function configureHttpApp(
   expressApp.all('/api/auth/{*splat}', (req, res) => {
     void authHandler(req, res);
   });
-  expressApp.use(express.json());
+  expressApp.use(express.json({ strict: false }));
   expressApp.use(express.urlencoded({ extended: true }));
 }
 
