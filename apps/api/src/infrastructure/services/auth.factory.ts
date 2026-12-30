@@ -135,6 +135,7 @@ const AUTH_BODY_NORMALIZATION_PATHS: ReadonlySet<string> = new Set([
   '/api/auth/sign-in/email',
   '/api/auth/request-password-reset',
   '/api/auth/reset-password',
+  '/api/auth/change-password',
 ]);
 
 function rejectUnexpectedCamelCase(
@@ -240,6 +241,17 @@ export async function normalizeIncomingAuthRequest(
   if (pathname === '/api/auth/reset-password') {
     const camelError = rejectUnexpectedCamelCase(body, ['newPassword']);
     if (camelError) return badRequest(camelError);
+    changed = mapSnakeCaseKey(body, nextBody, 'new_password', 'newPassword') || changed;
+  }
+
+  if (pathname === '/api/auth/change-password') {
+    const camelError = rejectUnexpectedCamelCase(body, [
+      'currentPassword',
+      'newPassword',
+      'revokeOtherSessions',
+    ]);
+    if (camelError) return badRequest(camelError);
+    changed = mapSnakeCaseKey(body, nextBody, 'current_password', 'currentPassword') || changed;
     changed = mapSnakeCaseKey(body, nextBody, 'new_password', 'newPassword') || changed;
   }
 
@@ -487,6 +499,27 @@ export async function createAuthInstance(
           return;
         }
 
+        if (ctx.path === '/change-password') {
+          if (typeof ctx.body?.currentPassword !== 'string') {
+            throw new modules.APIError('BAD_REQUEST', {
+              message: 'La contraseña actual es obligatoria',
+            });
+          }
+          try {
+            User.validatePasswordLength(ctx.body.newPassword);
+          } catch (error: unknown) {
+            if (error instanceof UserError) {
+              throw new modules.APIError('BAD_REQUEST', {
+                code: error.code,
+                message: error.message,
+              });
+            }
+            throw error;
+          }
+          // CU-06: a password change always closes every other session.
+          return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+        }
+
         if (ctx.path === '/reset-password') {
           try {
             User.validatePasswordLength(ctx.body?.newPassword);
@@ -538,6 +571,24 @@ export async function createAuthInstance(
               ...body,
               user: sanitizeUserPayload(rawUser),
             });
+          }
+          return;
+        }
+
+        if (ctx.path === '/change-password') {
+          const returned = ctx.context.returned;
+          // The native response exposes the new session token; the cookie is enough.
+          if (returned && typeof returned === 'object' && 'token' in returned) {
+            // An account deletion can commit while the new session is waiting on its row lock.
+            const userId = ctx.context.newSession?.user.id;
+            if (typeof userId === 'string') {
+              const user = await input.userRepository.findActiveById(userId);
+              if (!user || user.deletedAt !== null) {
+                await ctx.context.internalAdapter.deleteUserSessions(userId);
+                throw new modules.APIError('UNAUTHORIZED', { message: 'Unauthorized' });
+              }
+            }
+            return ctx.json({ status: true });
           }
           return;
         }
@@ -602,7 +653,7 @@ async function normalizeAuthErrorResponse(
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  // Disabled paths answer with a plain-text 404; keep the API error contract.
+  // Disabled and unknown paths answer with a plain-text 404; keep the API error contract.
   const isNotFound = response.status === 404;
   if (!isNotFound && !contentType.includes('application/json')) return response;
 
@@ -629,6 +680,11 @@ async function normalizeAuthErrorResponse(
     message = GENERIC_INVALID_CREDENTIALS_MESSAGE;
   } else if (pathname === '/api/auth/reset-password' && statusCode === 400 && rawCode === 'INVALID_TOKEN') {
     message = 'El enlace de restablecimiento es inválido o ha expirado';
+  } else if (pathname === '/api/auth/change-password' && rawCode === 'INVALID_PASSWORD') {
+    message = 'La contraseña actual es incorrecta';
+  } else if (pathname === '/api/auth/change-password' && statusCode === 401) {
+    code = 'UNAUTHORIZED';
+    message = 'Debes iniciar sesión para acceder a este recurso';
   } else if (statusCode >= 500) {
     code = 'INTERNAL_SERVER_ERROR';
     message = 'Error interno del servidor';

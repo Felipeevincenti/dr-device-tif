@@ -1,13 +1,34 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DataSource } from 'typeorm';
-import { REACTIVATION_WINDOW_MS, User } from '../../../../domain/entities/user.entity';
+import { QueryFailedError, type DataSource } from 'typeorm';
+import {
+  REACTIVATION_WINDOW_MS,
+  User,
+  type ProfileChanges,
+} from '../../../../domain/entities/user.entity';
 import { Role } from '../../../../domain/enums/role.enum';
+import { UserError } from '../../../../domain/errors/user.error';
 import type { UserRepository } from '../../../../domain/repositories/user.repository';
 import { UserEntity } from '../models/user.model';
 import { BaseTypeOrmRepository } from './base.repository';
 import { parsePgEnumArray } from './better-auth.adapter';
 
 export const TYPEORM_DATA_SOURCE = Symbol('TYPEORM_DATA_SOURCE');
+
+const PG_UNIQUE_VIOLATION = '23505';
+
+// The partial unique indexes are the last guard when two requests race for the same value.
+function toUniquenessError(error: unknown): unknown {
+  if (!(error instanceof QueryFailedError)) return error;
+  const driverError: { code?: string; constraint?: string } = error.driverError;
+  if (driverError.code !== PG_UNIQUE_VIOLATION) return error;
+  if (driverError.constraint === 'uq_users_email_active') {
+    return new UserError('EMAIL_ALREADY_EXISTS');
+  }
+  if (driverError.constraint === 'uq_users_user_name_active') {
+    return new UserError('USER_NAME_ALREADY_EXISTS');
+  }
+  return error;
+}
 
 @Injectable()
 export class TypeOrmUserRepository
@@ -99,6 +120,23 @@ export class TypeOrmUserRepository
     const repository = await this.getRepository();
     const entity = await repository.findOne({ where: { userName, isActive: true } });
     return entity ? this.toDomain(entity) : null;
+  }
+
+  async updateProfile(id: string, changes: ProfileChanges): Promise<User | null> {
+    try {
+      const result = await this.dataSource
+        .createQueryBuilder()
+        .update(UserEntity)
+        .set({ ...changes, updatedAt: new Date() })
+        .where('id = :id', { id })
+        .andWhere('is_active = true')
+        .andWhere('deleted_at IS NULL')
+        .execute();
+      if (!result.affected) return null;
+    } catch (error: unknown) {
+      throw toUniquenessError(error);
+    }
+    return this.findActiveById(id);
   }
 
   async reactivateIfWithinWindow(id: string, now: Date): Promise<boolean> {

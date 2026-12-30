@@ -36,6 +36,7 @@ function makeRepo(overrides: Partial<UserRepository> = {}): UserRepository {
     findActiveById: jest.fn().mockResolvedValue(null),
     findActiveByEmail: jest.fn().mockResolvedValue(null),
     findActiveByUserName: jest.fn().mockResolvedValue(null),
+    updateProfile: jest.fn().mockResolvedValue(null),
     reactivateIfWithinWindow: jest.fn().mockResolvedValue(false),
     ...overrides,
   };

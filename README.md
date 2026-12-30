@@ -26,6 +26,19 @@ Cloudinary storage uses `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOU
 
 Authentication uses `better-auth` mounted at `/api/auth/*` with `HttpOnly` session cookies (`SameSite=Lax`, `Secure` when `NODE_ENV=production`). The API requires `BETTER_AUTH_SECRET` (at least 32 characters), `BETTER_AUTH_URL`, and `FRONTEND_URL` on startup. Migration and storage tools only read `PORT` and `DB_*`. Password reset email delivery is out of scope for issue #5 (`auth.factory.ts` exposes an optional `onPasswordReset` callback, defaulting to a safe no-op without logging tokens).
 
+## Account endpoints
+
+All of them require a session. Requests with a cookie to `/api/auth/*` must also send a trusted `Origin` header (`FRONTEND_URL`).
+
+| Endpoint | Behavior |
+|---|---|
+| `GET /api/users/me` | Returns the own profile. |
+| `PATCH /api/users/me` | Partially updates `name`, `last_name`, `user_name`, `email` and `phone`. Changing `email` requires `current_password` and marks it as unverified. Any other field is rejected. |
+| `POST /api/auth/change-password` | Takes `current_password` and `new_password` (8 to 16 characters) and closes every other session. |
+| `DELETE /api/users/me` | Soft deletes the account in one transaction: cancels open orders and offers, disconnects provider accounts and closes all sessions. Returns `409` while there is work in progress. |
+
+The native `/api/auth/update-user` route is disabled. Signing in within 30 days of a deletion reactivates the account. A scheduled job runs daily at 03:00 (`America/Argentina/Buenos_Aires`) and sets `is_active = FALSE` on accounts deleted more than 30 days ago, without removing records.
+
 ## Checks
 
 Run these commands from the repository root. Integration and API E2E tests start an isolated PostgreSQL container through Docker.

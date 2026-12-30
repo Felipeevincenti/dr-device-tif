@@ -1,23 +1,29 @@
 import { Role } from '../enums/role.enum';
-import { DomainError } from '../errors/domain.error';
+import { UserError, type UserErrorCode } from '../errors/user.error';
 
 export const REACTIVATION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 16;
 export const GENERIC_INVALID_CREDENTIALS_MESSAGE = 'Correo electrónico o contraseña inválidos';
 
-export type UserErrorCode =
-  | 'INVALID_EMAIL'
-  | 'INVALID_USER_NAME'
-  | 'INVALID_NAME'
-  | 'INVALID_PHONE'
-  | 'INVALID_ROLE'
-  | 'INVALID_PASSWORD_LENGTH';
+export { UserError };
+export type { UserErrorCode };
 
-export class UserError extends DomainError {
-  constructor(code: UserErrorCode, message: string) {
-    super(code, message, 'VALIDATION');
-  }
+export interface ProfileInput {
+  name?: unknown;
+  lastName?: unknown;
+  userName?: unknown;
+  email?: unknown;
+  phone?: unknown;
+}
+
+export interface ProfileChanges {
+  name?: string;
+  lastName?: string;
+  userName?: string;
+  email?: string;
+  phone?: string | null;
+  emailVerified?: false;
 }
 
 export interface UserProps {
@@ -162,6 +168,32 @@ export class User {
       );
     }
     return raw;
+  }
+
+  /** Validates a partial profile update and returns only the fields to persist. */
+  buildProfileChanges(input: ProfileInput): ProfileChanges {
+    const changes: ProfileChanges = {};
+    if (input.name !== undefined) {
+      changes.name = User.normalizeRequiredText(input.name, 'nombre', 100);
+    }
+    if (input.lastName !== undefined) {
+      changes.lastName = User.normalizeRequiredText(input.lastName, 'apellido', 100);
+    }
+    if (input.userName !== undefined) {
+      changes.userName = User.normalizeUserName(input.userName);
+    }
+    if (input.email !== undefined) {
+      changes.email = User.normalizeEmail(input.email);
+      // A new address has not been verified yet.
+      if (changes.email !== this.email) changes.emailVerified = false;
+    }
+    if (input.phone !== undefined) {
+      changes.phone = User.normalizePhone(input.phone);
+    }
+    if (Object.keys(changes).length === 0) {
+      throw new UserError('EMPTY_PROFILE_UPDATE');
+    }
+    return changes;
   }
 
   isWithinReactivationWindow(now: Date = new Date()): boolean {
