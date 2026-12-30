@@ -24,6 +24,15 @@ export interface AccountDeactivationTransaction {
   deleteSessions(userId: string): Promise<void>;
 }
 
+export const EXPIRED_ACCOUNT_REPOSITORY = Symbol('EXPIRED_ACCOUNT_REPOSITORY');
+
+export interface ExpiredAccountRepository {
+  /** Active accounts whose deletion is older than the cutoff. */
+  findAccountIdsDeletedBefore(cutoff: Date): Promise<string[]>;
+  /** Checks the condition again, so a just reactivated account is left untouched. */
+  inactivateIfDeletedBefore(userId: string, cutoff: Date, now: Date): Promise<boolean>;
+}
+
 export interface AccountLifecycleRepository {
   runInTransaction<T>(work: (transaction: AccountDeactivationTransaction) => Promise<T>): Promise<T>;
 }

@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { In, type DataSource, type EntityManager } from 'typeorm';
+import { In, LessThan, type DataSource, type EntityManager } from 'typeorm';
 import { OfferStatus } from '../../../../domain/enums/offer-status.enum';
 import { OrderStatus } from '../../../../domain/enums/order-status.enum';
 import { ProviderAccountStatus } from '../../../../domain/enums/provider-account-status.enum';
 import type {
   AccountDeactivationTransaction,
   AccountLifecycleRepository,
+  ExpiredAccountRepository,
   RelatedOrder,
 } from '../../../../domain/repositories/account-lifecycle.repository';
 import { AuthSessionTypeOrmEntity } from '../models/auth-session.model';
@@ -106,7 +107,9 @@ class TypeOrmAccountDeactivation implements AccountDeactivationTransaction {
 }
 
 @Injectable()
-export class TypeOrmAccountLifecycleRepository implements AccountLifecycleRepository {
+export class TypeOrmAccountLifecycleRepository
+  implements AccountLifecycleRepository, ExpiredAccountRepository
+{
   constructor(@Inject(TYPEORM_DATA_SOURCE) private readonly dataSource: DataSource) {}
 
   runInTransaction<T>(
@@ -115,5 +118,24 @@ export class TypeOrmAccountLifecycleRepository implements AccountLifecycleReposi
     return this.dataSource.transaction((manager) =>
       work(new TypeOrmAccountDeactivation(manager)),
     );
+  }
+
+  async findAccountIdsDeletedBefore(cutoff: Date): Promise<string[]> {
+    const users = await this.dataSource.getRepository(UserEntity).find({
+      select: { id: true },
+      where: { isActive: true, deletedAt: LessThan(cutoff) },
+    });
+    return users.map((user) => user.id);
+  }
+
+  // A single UPDATE is its own transaction.
+  async inactivateIfDeletedBefore(userId: string, cutoff: Date, now: Date): Promise<boolean> {
+    const result = await this.dataSource
+      .getRepository(UserEntity)
+      .update(
+        { id: userId, isActive: true, deletedAt: LessThan(cutoff) },
+        { isActive: false, updatedAt: now },
+      );
+    return (result.affected ?? 0) > 0;
   }
 }

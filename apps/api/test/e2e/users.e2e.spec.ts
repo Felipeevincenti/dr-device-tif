@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import request from 'supertest';
@@ -16,6 +17,7 @@ import type {
   BetterAuthInstance,
   BetterAuthModules,
 } from '../../src/infrastructure/services/better-auth-loader.service';
+import { InactivateExpiredAccountsJob } from '../../src/infrastructure/scheduling/inactivate-expired-accounts.job';
 import { configureHttpApp } from '../../src/main';
 
 jest.setTimeout(180_000);
@@ -582,6 +584,77 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
 
       expect(res.body).toMatchObject({ reactivated: true });
       expect(await statusOf('orders', order)).toBe('CANCELED');
+    });
+  });
+
+  describe('expired account inactivation (CU-10, RN-35)', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    async function deletedDaysAgo(days: number, now: Date) {
+      const user = await registerUser();
+      await dataSource.query('UPDATE users SET deleted_at = $1 WHERE id = $2', [
+        new Date(now.getTime() - days * DAY),
+        user.id,
+      ]);
+      return user;
+    }
+
+    async function readFlags(userId: string) {
+      const rows: Array<{ is_active: boolean; deleted: boolean }> = await dataSource.query(
+        'SELECT is_active, deleted_at IS NOT NULL AS deleted FROM users WHERE id = $1',
+        [userId],
+      );
+      return rows[0];
+    }
+
+    it('is scheduled every day at 03:00 in Argentina', () => {
+      const jobs = [...app.get(SchedulerRegistry).getCronJobs().values()];
+
+      expect(jobs.map((job) => [job.cronTime.source, job.cronTime.timeZone])).toEqual([
+        ['0 3 * * *', 'America/Argentina/Buenos_Aires'],
+      ]);
+    });
+
+    it('inactivates only accounts deleted more than 30 days ago and keeps their records', async () => {
+      const now = new Date();
+      const expired = await deletedDaysAgo(31, now);
+      const recent = await deletedDaysAgo(29, now);
+      const active = await registerUser();
+
+      await app.get(InactivateExpiredAccountsJob).run(now);
+
+      expect(await readFlags(expired.id)).toEqual({ is_active: false, deleted: true });
+      expect(await readFlags(recent.id)).toEqual({ is_active: true, deleted: true });
+      expect(await readFlags(active.id)).toEqual({ is_active: true, deleted: false });
+      const credentials: unknown[] = await dataSource.query(
+        'SELECT 1 FROM auth_accounts WHERE user_id = $1',
+        [expired.id],
+      );
+      expect(credentials).toHaveLength(1);
+    });
+
+    it('blocks sign-in and frees the email of an inactivated account', async () => {
+      const now = new Date();
+      const expired = await deletedDaysAgo(31, now);
+      await app.get(InactivateExpiredAccountsJob).run(now);
+
+      const signIn = await request(server())
+        .post('/api/auth/sign-in/email')
+        .set('Origin', FRONTEND_URL)
+        .send({ email: expired.email, password: PASSWORD });
+      const signUp = await request(server())
+        .post('/api/auth/sign-up/email')
+        .set('Origin', FRONTEND_URL)
+        .send({
+          name: 'Juan',
+          last_name: 'Perez',
+          user_name: 'reused_email',
+          email: expired.email,
+          password: PASSWORD,
+          role: Role.CUSTOMER,
+        });
+
+      expect([signIn.status, signUp.status]).toEqual([401, 200]);
     });
   });
 });
