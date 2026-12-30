@@ -100,10 +100,10 @@ export function MobileDrawer({
         className,
       )}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[var(--color-border)] pb-3">
+      <div className="mb-4 flex items-center justify-between border-b border-[var(--color-border)] pb-3.5">
         <h2
           id={titleId}
-          className="text-sm font-semibold text-[var(--color-ink)]"
+          className="text-[0.9375rem] font-bold tracking-[-0.02em] text-[var(--color-ink)]"
         >
           {title}
         </h2>
@@ -112,7 +112,7 @@ export function MobileDrawer({
           autoFocus
           aria-label="Cerrar menú"
           onClick={() => onOpenChange(false)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-muted)] transition-colors duration-150 hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

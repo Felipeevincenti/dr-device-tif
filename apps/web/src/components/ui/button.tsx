@@ -11,25 +11,25 @@ export type ButtonVariant =
 export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon';
 
 const BASE_BUTTON_CLASSES =
-  'inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md text-[0.8125rem] font-medium transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]';
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] font-semibold transition-all duration-150 ease-out motion-safe:active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]';
 
 const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
   default:
     'bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]',
   secondary:
-    'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]',
+    'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-subtle)]',
   outline:
-    'border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink)] hover:bg-[var(--color-surface)]',
+    'border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)]',
   ghost:
     'bg-transparent text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]',
   destructive: 'bg-[var(--color-danger)] text-white hover:opacity-90',
 };
 
 const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
-  default: 'h-9 px-4 py-2',
-  sm: 'h-8 px-3 text-xs',
-  lg: 'h-10 px-5',
-  icon: 'h-9 w-9 p-0',
+  default: 'h-10 px-4 text-sm',
+  sm: 'h-9 rounded-lg px-3.5 text-[0.8125rem] font-medium',
+  lg: 'h-12 px-5 text-[0.9375rem]',
+  icon: 'h-10 w-10 p-0',
 };
 
 export interface ButtonStyleOptions {

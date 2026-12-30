@@ -9,7 +9,7 @@ export type BadgeVariant =
   | 'danger';
 
 const BASE_BADGE_CLASSES =
-  'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium tracking-normal';
+  'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium tracking-normal';
 
 const BADGE_VARIANT_CLASSES: Record<BadgeVariant, string> = {
   default: 'bg-[var(--color-primary-soft)] text-[var(--color-primary)]',
