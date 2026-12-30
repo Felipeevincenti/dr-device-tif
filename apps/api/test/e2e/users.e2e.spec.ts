@@ -286,4 +286,92 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
       expect(res.status).toBe(200);
     });
   });
+
+  describe('password change (CU-06)', () => {
+    const NEW_PASSWORD = 'Password2';
+
+    const changePassword = (cookie: string, body: object) =>
+      request(server())
+        .post('/api/auth/change-password')
+        .set('Origin', FRONTEND_URL)
+        .set('Cookie', cookie)
+        .send(body);
+
+    const signIn = (email: string, password: string) =>
+      request(server())
+        .post('/api/auth/sign-in/email')
+        .set('Origin', FRONTEND_URL)
+        .send({ email, password });
+
+    const profileStatus = async (cookie: string): Promise<number> =>
+      (await request(server()).get('/api/users/me').set('Cookie', cookie)).status;
+
+    it('changes the password, renews this session, closes the others and returns no token', async () => {
+      const user = await registerUser();
+      const otherCookie = toCookieHeader((await signIn(user.email, PASSWORD)).headers['set-cookie']);
+
+      const res = await changePassword(user.cookie, {
+        current_password: PASSWORD,
+        new_password: NEW_PASSWORD,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ status: true });
+      expect(await profileStatus(toCookieHeader(res.headers['set-cookie']))).toBe(200);
+      expect(await profileStatus(user.cookie)).toBe(401);
+      expect(await profileStatus(otherCookie)).toBe(401);
+      expect((await signIn(user.email, PASSWORD)).status).toBe(401);
+      expect((await signIn(user.email, NEW_PASSWORD)).status).toBe(200);
+    });
+
+    it('rejects a wrong current password without changing anything', async () => {
+      const user = await registerUser();
+
+      const res = await changePassword(user.cookie, {
+        current_password: 'WrongPass1',
+        new_password: NEW_PASSWORD,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        statusCode: 400,
+        code: 'INVALID_PASSWORD',
+        message: 'La contraseña actual es incorrecta',
+      });
+      expect(await profileStatus(user.cookie)).toBe(200);
+      expect((await signIn(user.email, PASSWORD)).status).toBe(200);
+    });
+
+    it('requires a session', async () => {
+      const res = await changePassword('', {
+        current_password: PASSWORD,
+        new_password: NEW_PASSWORD,
+      });
+
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Debes iniciar sesión para acceder a este recurso',
+      });
+    });
+
+    it.each([
+      ['a 7 character password', { current_password: PASSWORD, new_password: 'Pass123' }],
+      ['a 17 character password', { current_password: PASSWORD, new_password: 'Password123456789' }],
+      ['a missing current password', { new_password: NEW_PASSWORD }],
+      ['camelCase fields', { currentPassword: PASSWORD, newPassword: NEW_PASSWORD }],
+      [
+        'the session option',
+        { current_password: PASSWORD, new_password: NEW_PASSWORD, revokeOtherSessions: false },
+      ],
+    ])('rejects %s', async (_label, body) => {
+      const user = await registerUser();
+
+      const res = await changePassword(user.cookie, body);
+
+      expect(res.status).toBe(400);
+      expect((await signIn(user.email, PASSWORD)).status).toBe(200);
+    });
+  });
 });
