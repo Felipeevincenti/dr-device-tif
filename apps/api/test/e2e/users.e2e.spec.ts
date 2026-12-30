@@ -397,4 +397,191 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
       expect((await signIn(user.email, PASSWORD)).status).toBe(200);
     });
   });
+
+  describe('account deletion (CU-07, RN-14, RN-31, RN-36)', () => {
+    const deleteAccount = (cookie: string) =>
+      request(server()).delete('/api/users/me').set('Origin', FRONTEND_URL).set('Cookie', cookie);
+
+    async function insertId(sql: string, params: unknown[]): Promise<string> {
+      const rows: Array<{ id: string }> = await dataSource.query(`${sql} RETURNING id`, params);
+      return rows[0].id;
+    }
+
+    let categoryId: string;
+
+    beforeAll(async () => {
+      categoryId = await insertId('INSERT INTO categories (name) VALUES ($1)', ['Laptops']);
+    });
+
+    const createOrder = (customerId: string, status: string, technicianId: string | null = null) =>
+      insertId(
+        `INSERT INTO orders (customer_id, technician_id, category_id, title, description, status)
+         VALUES ($1, $2, $3, 'Broken screen', 'It does not turn on', $4)`,
+        [customerId, technicianId, categoryId, status],
+      );
+
+    const createOffer = (technicianId: string, orderId: string, status: string) =>
+      insertId(
+        'INSERT INTO offers (technician_id, order_id, price, status) VALUES ($1, $2, 100, $3)',
+        [technicianId, orderId, status],
+      );
+
+    const createProviderAccount = (technicianId: string) =>
+      insertId(
+        `INSERT INTO provider_accounts
+           (technician_id, provider, external_provider_account_id, status, access_token, refresh_token, expires_at)
+         VALUES ($1, 'MERCADO_PAGO', $2, 'ACTIVE', 'access', 'refresh', now())`,
+        [technicianId, technicianId],
+      );
+
+    async function statusOf(table: 'orders' | 'offers', id: string): Promise<string> {
+      const rows: Array<{ status: string; canceled_at: Date | null }> = await dataSource.query(
+        `SELECT status, canceled_at FROM ${table} WHERE id = $1`,
+        [id],
+      );
+      expect(rows[0].canceled_at !== null).toBe(rows[0].status === 'CANCELED');
+      return rows[0].status;
+    }
+
+    async function accountState(userId: string) {
+      const rows: Array<{ deleted: boolean; is_active: boolean; sessions: string }> =
+        await dataSource.query(
+          `SELECT deleted_at IS NOT NULL AS deleted, is_active,
+                  (SELECT count(*) FROM auth_sessions WHERE user_id = users.id) AS sessions
+             FROM users WHERE id = $1`,
+          [userId],
+        );
+      return {
+        deleted: rows[0].deleted,
+        isActive: rows[0].is_active,
+        sessions: Number(rows[0].sessions),
+      };
+    }
+
+    it('requires a session', async () => {
+      expect((await deleteAccount('')).status).toBe(401);
+    });
+
+    it('cancels what a customer had waiting, keeps finished records and closes every session', async () => {
+      const customer = await registerUser();
+      const technician = await registerUser(Role.TECHNICIAN);
+      await request(server())
+        .post('/api/auth/sign-in/email')
+        .set('Origin', FRONTEND_URL)
+        .send({ email: customer.email, password: PASSWORD });
+      const searching = await createOrder(customer.id, 'SEARCHING');
+      const pending = await createOrder(customer.id, 'PENDING');
+      const completed = await createOrder(customer.id, 'COMPLETED', technician.id);
+      const pendingOffer = await createOffer(technician.id, pending, 'PENDING');
+      const discarded = await createOffer(technician.id, pending, 'DISCARDED');
+      const revoked = await createOffer(technician.id, searching, 'REVOKED');
+      const accepted = await createOffer(technician.id, completed, 'ACCEPTED');
+
+      const res = await deleteAccount(customer.cookie);
+
+      expect(res.status).toBe(204);
+      expect(await statusOf('orders', searching)).toBe('CANCELED');
+      expect(await statusOf('orders', pending)).toBe('CANCELED');
+      expect(await statusOf('orders', completed)).toBe('COMPLETED');
+      expect(await statusOf('offers', pendingOffer)).toBe('CANCELED');
+      expect(await statusOf('offers', discarded)).toBe('CANCELED');
+      expect(await statusOf('offers', revoked)).toBe('REVOKED');
+      expect(await statusOf('offers', accepted)).toBe('ACCEPTED');
+      expect(await accountState(customer.id)).toEqual({ deleted: true, isActive: true, sessions: 0 });
+      expect((await deleteAccount(customer.cookie)).status).toBe(401);
+    });
+
+    it('cancels technician offers, reopens orders left without offers and unlinks payments', async () => {
+      const customer = await registerUser();
+      const leaving = await registerUser(Role.TECHNICIAN);
+      const other = await registerUser(Role.TECHNICIAN);
+      const orphaned = await createOrder(customer.id, 'PENDING');
+      const contested = await createOrder(customer.id, 'PENDING');
+      const offer = await createOffer(leaving.id, orphaned, 'PENDING');
+      await createOffer(leaving.id, contested, 'PENDING');
+      const otherOffer = await createOffer(other.id, contested, 'PENDING');
+      await createProviderAccount(leaving.id);
+
+      const res = await deleteAccount(leaving.cookie);
+
+      expect(res.status).toBe(204);
+      expect(await statusOf('offers', offer)).toBe('CANCELED');
+      expect(await statusOf('offers', otherOffer)).toBe('PENDING');
+      expect(await statusOf('orders', orphaned)).toBe('SEARCHING');
+      expect(await statusOf('orders', contested)).toBe('PENDING');
+      const accounts: unknown[] = await dataSource.query(
+        'SELECT status, access_token, refresh_token, expires_at FROM provider_accounts WHERE technician_id = $1',
+        [leaving.id],
+      );
+      expect(accounts).toEqual([
+        { status: 'DISCONNECTED', access_token: null, refresh_token: null, expires_at: null },
+      ]);
+    });
+
+    it.each([
+      ['IN_PROGRESS', 'customer'],
+      ['WORKING', 'customer'],
+      ['READY_TO_PAY', 'customer'],
+      ['IN_PROGRESS', 'technician'],
+      ['WORKING', 'technician'],
+      ['READY_TO_PAY', 'technician'],
+    ])('blocks deletion with a %s order as %s and changes nothing', async (status, side) => {
+      const customer = await registerUser();
+      const technician = await registerUser(Role.TECHNICIAN);
+      const leaving = side === 'customer' ? customer : technician;
+      await createOrder(customer.id, status, technician.id);
+      const waiting = await createOrder(customer.id, 'PENDING');
+      const offer = await createOffer(technician.id, waiting, 'PENDING');
+
+      const res = await deleteAccount(leaving.cookie);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ statusCode: 409, code: 'USER_HAS_ACTIVE_JOBS' });
+      expect(await statusOf('orders', waiting)).toBe('PENDING');
+      expect(await statusOf('offers', offer)).toBe('PENDING');
+      expect(await accountState(leaving.id)).toEqual({ deleted: false, isActive: true, sessions: 1 });
+    });
+
+    it('rolls back every change when the last step fails', async () => {
+      const customer = await registerUser();
+      const order = await createOrder(customer.id, 'SEARCHING');
+      await dataSource.query(
+        `CREATE FUNCTION fail_session_delete() RETURNS trigger AS
+         $$ BEGIN RAISE EXCEPTION 'forced failure'; END $$ LANGUAGE plpgsql`,
+      );
+      await dataSource.query(
+        `CREATE TRIGGER fail_session_delete BEFORE DELETE ON auth_sessions
+         FOR EACH ROW EXECUTE FUNCTION fail_session_delete()`,
+      );
+
+      try {
+        const res = await deleteAccount(customer.cookie);
+
+        expect(res.status).toBe(500);
+        expect(await statusOf('orders', order)).toBe('SEARCHING');
+        expect(await accountState(customer.id)).toEqual({
+          deleted: false,
+          isActive: true,
+          sessions: 1,
+        });
+      } finally {
+        await dataSource.query('DROP TRIGGER fail_session_delete ON auth_sessions');
+        await dataSource.query('DROP FUNCTION fail_session_delete');
+      }
+    });
+
+    it('does not restore what was canceled when the account is reactivated', async () => {
+      const customer = await registerUser();
+      const order = await createOrder(customer.id, 'SEARCHING');
+      await deleteAccount(customer.cookie);
+
+      const res = await request(server())
+        .post('/api/auth/sign-in/email')
+        .set('Origin', FRONTEND_URL)
+        .send({ email: customer.email, password: PASSWORD });
+
+      expect(res.body).toMatchObject({ reactivated: true });
+      expect(await statusOf('orders', order)).toBe('CANCELED');
+    });
+  });
 });

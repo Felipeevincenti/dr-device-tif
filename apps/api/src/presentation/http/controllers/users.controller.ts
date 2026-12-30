@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Patch, UseGuards } from '@nestjs/common';
 import type { AuthenticatedUserDto } from '../../../application/dtos/auth/authenticated-user.dto';
 import type {
   ProfileResponseDto,
   UpdateProfileInput,
 } from '../../../application/dtos/users/profile.dto';
+import { DeactivateAccountUseCase } from '../../../application/use-cases/users/deactivate-account.use-case';
 import { GetProfileUseCase } from '../../../application/use-cases/users/get-profile.use-case';
 import { UpdateProfileUseCase } from '../../../application/use-cases/users/update-profile.use-case';
 import { UserError } from '../../../domain/errors/user.error';
@@ -40,6 +41,7 @@ export class UsersController {
   constructor(
     private readonly getProfileUseCase: GetProfileUseCase,
     private readonly updateProfileUseCase: UpdateProfileUseCase,
+    private readonly deactivateAccountUseCase: DeactivateAccountUseCase,
   ) {}
 
   @Get('me')
@@ -53,5 +55,11 @@ export class UsersController {
     @Body() rawBody: unknown,
   ): Promise<ProfileResponseDto> {
     return this.updateProfileUseCase.execute(user.id, parseProfileBody(rawBody));
+  }
+
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deactivate(@CurrentUser() user: AuthenticatedUserDto): Promise<void> {
+    return this.deactivateAccountUseCase.execute(user.id);
   }
 }

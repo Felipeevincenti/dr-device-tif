@@ -13,6 +13,7 @@ export type UserErrorCode =
   | 'NON_EDITABLE_PROFILE_FIELD'
   | 'EMPTY_PROFILE_UPDATE'
   | 'USER_NOT_FOUND'
+  | 'USER_HAS_ACTIVE_JOBS'
   | 'EMAIL_ALREADY_EXISTS'
   | 'USER_NAME_ALREADY_EXISTS';
 
@@ -46,6 +47,10 @@ const USER_ERROR_META: Readonly<
     message: 'Se debe proporcionar al menos un campo para actualizar el perfil',
   },
   USER_NOT_FOUND: { category: 'NOT_FOUND', message: 'No se encontró el usuario' },
+  USER_HAS_ACTIVE_JOBS: {
+    category: 'CONFLICT',
+    message: 'No puedes darte de baja mientras tengas trabajos en curso',
+  },
   EMAIL_ALREADY_EXISTS: {
     category: 'CONFLICT',
     message: 'El correo electrónico ya está registrado',
