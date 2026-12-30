@@ -1,0 +1,54 @@
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import type { AuthenticatedUserDto } from '../../../application/dtos/auth/authenticated-user.dto';
+import type { ProfileResponseDto } from '../../../application/dtos/users/profile.dto';
+import { GetProfileUseCase } from '../../../application/use-cases/users/get-profile.use-case';
+import { UpdateProfileUseCase } from '../../../application/use-cases/users/update-profile.use-case';
+import type { ProfileInput } from '../../../domain/entities/user.entity';
+import { UserError } from '../../../domain/errors/user.error';
+import { CurrentUser } from '../decorators/current-user.decorator';
+import { AuthGuard } from '../guards/auth.guard';
+
+const PROFILE_FIELDS: Readonly<Record<string, keyof ProfileInput>> = {
+  name: 'name',
+  last_name: 'lastName',
+  user_name: 'userName',
+  email: 'email',
+  phone: 'phone',
+};
+
+// Unknown fields (such as `role`) are rejected instead of being silently ignored.
+function parseProfileBody(rawBody: unknown): ProfileInput {
+  if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+    throw new UserError('INVALID_PROFILE_BODY');
+  }
+  const input: ProfileInput = {};
+  for (const [key, value] of Object.entries(rawBody)) {
+    if (!Object.hasOwn(PROFILE_FIELDS, key)) {
+      throw new UserError('NON_EDITABLE_PROFILE_FIELD', `El campo "${key}" no se puede editar`);
+    }
+    input[PROFILE_FIELDS[key]] = value;
+  }
+  return input;
+}
+
+@Controller('users')
+@UseGuards(AuthGuard)
+export class UsersController {
+  constructor(
+    private readonly getProfileUseCase: GetProfileUseCase,
+    private readonly updateProfileUseCase: UpdateProfileUseCase,
+  ) {}
+
+  @Get('me')
+  getProfile(@CurrentUser() user: AuthenticatedUserDto): Promise<ProfileResponseDto> {
+    return this.getProfileUseCase.execute(user.id);
+  }
+
+  @Patch('me')
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUserDto,
+    @Body() rawBody: unknown,
+  ): Promise<ProfileResponseDto> {
+    return this.updateProfileUseCase.execute(user.id, parseProfileBody(rawBody));
+  }
+}

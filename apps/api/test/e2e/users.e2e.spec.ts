@@ -128,10 +128,10 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
     if (app) await app.close();
     if (dataSource?.isInitialized) await dataSource.destroy();
     if (container) await container.stop();
-    process.env.BETTER_AUTH_SECRET = savedEnv.BETTER_AUTH_SECRET;
-    process.env.BETTER_AUTH_URL = savedEnv.BETTER_AUTH_URL;
-    process.env.FRONTEND_URL = savedEnv.FRONTEND_URL;
-    process.env.NODE_ENV = savedEnv.NODE_ENV;
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 
   describe('native better-auth user update', () => {
@@ -149,6 +149,141 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
         roles: [Role.CUSTOMER],
       });
       expect(res.body).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+    });
+  });
+
+  describe('profile (CU-05, RN-42)', () => {
+    const getProfile = (cookie: string) =>
+      request(server()).get('/api/users/me').set('Cookie', cookie);
+
+    const patchProfile = (cookie: string, body: object) =>
+      request(server())
+        .patch('/api/users/me')
+        .set('Origin', FRONTEND_URL)
+        .set('Cookie', cookie)
+        .send(body);
+
+    async function readProfileRow(userId: string): Promise<Record<string, unknown>> {
+      const rows: Array<Record<string, unknown>> = await dataSource.query(
+        'SELECT name, last_name, user_name, email, phone, email_verified FROM users WHERE id = $1',
+        [userId],
+      );
+      return rows[0];
+    }
+
+    it('returns the profile of the signed-in user', async () => {
+      const user = await registerUser();
+
+      const res = await getProfile(user.cookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        id: user.id,
+        name: 'Juan',
+        lastName: 'Perez',
+        userName: expect.any(String),
+        email: user.email,
+        phone: null,
+        role: [Role.CUSTOMER],
+        emailVerified: false,
+      });
+    });
+
+    it('requires a session to read or update the profile', async () => {
+      const read = await request(server()).get('/api/users/me');
+      const write = await request(server()).patch('/api/users/me').send({ name: 'Ana' });
+
+      expect([read.status, write.status]).toEqual([401, 401]);
+    });
+
+    it('updates the editable fields and marks a new email as unverified', async () => {
+      const user = await registerUser();
+      await dataSource.query('UPDATE users SET email_verified = TRUE WHERE id = $1', [user.id]);
+
+      const res = await patchProfile(user.cookie, {
+        name: ' Ana ',
+        last_name: 'Gomez',
+        user_name: 'anagomez',
+        email: 'Ana.Gomez@Example.com',
+        phone: '+54 9 11 5555-0000',
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        name: 'Ana',
+        lastName: 'Gomez',
+        userName: 'anagomez',
+        email: 'ana.gomez@example.com',
+        phone: '+5491155550000',
+        emailVerified: false,
+      });
+      expect(await readProfileRow(user.id)).toEqual({
+        name: 'Ana',
+        last_name: 'Gomez',
+        user_name: 'anagomez',
+        email: 'ana.gomez@example.com',
+        phone: '+5491155550000',
+        email_verified: false,
+      });
+    });
+
+    it('changes only the fields that were sent and clears the phone with null', async () => {
+      const user = await registerUser();
+      await patchProfile(user.cookie, { phone: '+5491155550000' });
+      await dataSource.query('UPDATE users SET email_verified = TRUE WHERE id = $1', [user.id]);
+      const before = await readProfileRow(user.id);
+
+      const res = await patchProfile(user.cookie, { phone: null, email: user.email });
+
+      expect(res.status).toBe(200);
+      expect(await readProfileRow(user.id)).toEqual({ ...before, phone: null });
+    });
+
+    it.each([
+      ['an empty body', {}, 'EMPTY_PROFILE_UPDATE'],
+      ['the role', { role: [Role.ADMINISTRATOR] }, 'NON_EDITABLE_PROFILE_FIELD'],
+      ['a camelCase field', { name: 'Ana', lastName: 'Gomez' }, 'NON_EDITABLE_PROFILE_FIELD'],
+      ['an invalid email', { name: 'Ana', email: 'nope' }, 'INVALID_EMAIL'],
+      ['a null name', { name: null }, 'INVALID_NAME'],
+    ])('rejects %s without changing anything', async (_label, body, code) => {
+      const user = await registerUser();
+      const before = await readProfileRow(user.id);
+
+      const res = await patchProfile(user.cookie, body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ statusCode: 400, code });
+      expect(await readProfileRow(user.id)).toEqual(before);
+      expect(await readRoles(user.id)).toEqual([Role.CUSTOMER]);
+    });
+
+    it('rejects an email or user name held by another active account, even if recently deleted', async () => {
+      const owner = await registerUser();
+      const other = await registerUser();
+      const ownerRow = await readProfileRow(owner.id);
+      await dataSource.query('UPDATE users SET deleted_at = now() WHERE id = $1', [owner.id]);
+      const before = await readProfileRow(other.id);
+
+      const email = await patchProfile(other.cookie, { email: owner.email });
+      const userName = await patchProfile(other.cookie, { user_name: ownerRow.user_name });
+
+      expect(email.body).toMatchObject({ statusCode: 409, code: 'EMAIL_ALREADY_EXISTS' });
+      expect(userName.body).toMatchObject({ statusCode: 409, code: 'USER_NAME_ALREADY_EXISTS' });
+      expect(await readProfileRow(other.id)).toEqual(before);
+    });
+
+    it('frees the email and user name of an inactive account', async () => {
+      const owner = await registerUser();
+      const other = await registerUser();
+      const ownerRow = await readProfileRow(owner.id);
+      await dataSource.query('UPDATE users SET is_active = FALSE WHERE id = $1', [owner.id]);
+
+      const res = await patchProfile(other.cookie, {
+        email: owner.email,
+        user_name: ownerRow.user_name,
+      });
+
+      expect(res.status).toBe(200);
     });
   });
 });
