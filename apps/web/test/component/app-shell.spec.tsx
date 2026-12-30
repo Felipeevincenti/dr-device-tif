@@ -183,4 +183,47 @@ describe('AppShell & AppProviders', () => {
     await user.click(screen.getByRole('button', { name: 'Cerrar menú' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('invokes onSignOut from Navbar when user is authenticated', async () => {
+    const user = userEvent.setup();
+    const onSignOut = vi.fn();
+
+    render(
+      <AppShell
+        user={sampleUser}
+        roleLabels={['Cliente', 'Técnico']}
+        navItems={sampleNavItems}
+        activePath="/"
+        isLoading={false}
+        onSignOut={onSignOut}
+      >
+        <h1>Inicio</h1>
+      </AppShell>,
+    );
+
+    const banner = screen.getByRole('banner');
+    await user.click(within(banner).getByRole('button', { name: 'Cerrar sesión' }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides sidebar navigation and mobile menu button when hideSidebar is true', () => {
+    render(
+      <AppShell
+        user={null}
+        navItems={sampleNavItems}
+        activePath="/login"
+        isLoading={false}
+        hideSidebar={true}
+      >
+        <h1>Iniciar sesión</h1>
+      </AppShell>,
+    );
+
+    expect(
+      screen.queryByRole('navigation', { name: 'Principal' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Abrir menú' }),
+    ).not.toBeInTheDocument();
+  });
 });
