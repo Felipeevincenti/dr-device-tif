@@ -579,6 +579,15 @@ export async function createAuthInstance(
           const returned = ctx.context.returned;
           // The native response exposes the new session token; the cookie is enough.
           if (returned && typeof returned === 'object' && 'token' in returned) {
+            // An account deletion can commit while the new session is waiting on its row lock.
+            const userId = ctx.context.newSession?.user.id;
+            if (typeof userId === 'string') {
+              const user = await input.userRepository.findActiveById(userId);
+              if (!user || user.deletedAt !== null) {
+                await ctx.context.internalAdapter.deleteUserSessions(userId);
+                throw new modules.APIError('UNAUTHORIZED', { message: 'Unauthorized' });
+              }
+            }
             return ctx.json({ status: true });
           }
           return;
@@ -644,8 +653,8 @@ async function normalizeAuthErrorResponse(
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  // Disabled paths answer with a plain-text 404; keep the API error contract.
-  const isNotFound = response.status === 404;
+  // The disabled path answers with a plain-text 404; keep the API error contract.
+  const isNotFound = response.status === 404 && pathname === '/api/auth/update-user';
   if (!isNotFound && !contentType.includes('application/json')) return response;
 
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;

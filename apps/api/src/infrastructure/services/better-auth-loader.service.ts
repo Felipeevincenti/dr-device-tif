@@ -100,6 +100,9 @@ export interface BetterAuthHookContext {
       user: Record<string, unknown>;
     } | null;
     returned?: unknown;
+    internalAdapter: {
+      deleteUserSessions: (userId: string) => Promise<void>;
+    };
   };
   json: (body: unknown, init?: { status?: number }) => Response;
 }

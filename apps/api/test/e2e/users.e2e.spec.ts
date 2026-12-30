@@ -154,6 +154,14 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
     });
   });
 
+  describe('other better-auth routes', () => {
+    it('keeps the native response for an unknown route', async () => {
+      const res = await request(server()).get('/api/auth/nope');
+
+      expect({ status: res.status, text: res.text }).toEqual({ status: 404, text: '' });
+    });
+  });
+
   describe('profile (CU-05, RN-42)', () => {
     const getProfile = (cookie: string) =>
       request(server()).get('/api/users/me').set('Cookie', cookie);
@@ -366,6 +374,48 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
       expect(await profileStatus(user.cookie)).toBe(200);
       expect((await signIn(user.email, PASSWORD)).status).toBe(200);
     });
+
+    it('leaves no session behind when the account is deleted while it runs', async () => {
+      const user = await registerUser();
+      const deletion = dataSource.createQueryRunner();
+      await deletion.connect();
+      await deletion.startTransaction();
+      try {
+        // Holds the same row lock as the account deletion, so the new session has to wait for it.
+        await deletion.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [user.id]);
+        const pending = changePassword(user.cookie, {
+          current_password: PASSWORD,
+          new_password: NEW_PASSWORD,
+        }).then((res) => res);
+        await waitForBlockedQuery();
+        await deletion.query('UPDATE users SET deleted_at = now() WHERE id = $1', [user.id]);
+        await deletion.query('DELETE FROM auth_sessions WHERE user_id = $1', [user.id]);
+        await deletion.commitTransaction();
+
+        const res = await pending;
+
+        expect(res.status).toBe(401);
+        const sessions: unknown[] = await dataSource.query(
+          'SELECT 1 FROM auth_sessions WHERE user_id = $1',
+          [user.id],
+        );
+        expect(sessions).toHaveLength(0);
+      } finally {
+        if (deletion.isTransactionActive) await deletion.rollbackTransaction();
+        await deletion.release();
+      }
+    });
+
+    async function waitForBlockedQuery(): Promise<void> {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const rows: unknown[] = await dataSource.query(
+          "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+        );
+        if (rows.length > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error('Expected a query to wait for the row lock');
+    }
 
     it('requires a session', async () => {
       const res = await changePassword('', {
