@@ -13,6 +13,9 @@ export interface AppShellProps {
   navItems: readonly NavItem[];
   activePath: string;
   isLoading: boolean;
+  hideSidebar?: boolean;
+  onSignOut?: () => void;
+  isSigningOut?: boolean;
   children: ReactNode;
 }
 
@@ -22,6 +25,9 @@ export function AppShell({
   navItems,
   activePath,
   isLoading,
+  hideSidebar = false,
+  onSignOut,
+  isSigningOut = false,
   children,
 }: AppShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -40,38 +46,51 @@ export function AppShell({
         isMobileMenuOpen={isMobileMenuOpen}
         mobileMenuId={mobileMenuId}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+        showMobileMenuToggle={!hideSidebar}
+        onSignOut={onSignOut}
+        isSigningOut={isSigningOut}
       />
 
-      <div className="flex min-h-[calc(100vh-3.5rem)]">
-        <aside className="hidden w-60 shrink-0 border-r border-[var(--color-border)] bg-[var(--color-surface)] p-4 md:flex md:flex-col">
-          <Sidebar
-            items={navItems}
-            activePath={activePath}
-            isLoading={isLoading}
-          />
-        </aside>
+      <div className="flex min-h-[calc(100vh-4rem)]">
+        {!hideSidebar ? (
+          <>
+            <aside className="hidden w-64 shrink-0 border-r border-[var(--color-border)] bg-[var(--color-surface)] p-4 md:flex md:flex-col">
+              <Sidebar
+                items={navItems}
+                activePath={activePath}
+                isLoading={isLoading}
+              />
+            </aside>
 
-        <MobileDrawer
-          id={mobileMenuId}
-          title="Dr. Device"
-          open={isMobileMenuOpen}
-          onOpenChange={setIsMobileMenuOpen}
-        >
-          <Sidebar
-            items={navItems}
-            activePath={activePath}
-            isLoading={isLoading}
-            ariaLabel="Menú móvil"
-            onNavigate={() => setIsMobileMenuOpen(false)}
-          />
-        </MobileDrawer>
+            <MobileDrawer
+              id={mobileMenuId}
+              title="Dr. Device"
+              open={isMobileMenuOpen}
+              onOpenChange={setIsMobileMenuOpen}
+            >
+              <Sidebar
+                items={navItems}
+                activePath={activePath}
+                isLoading={isLoading}
+                ariaLabel="Menú móvil"
+                onNavigate={() => setIsMobileMenuOpen(false)}
+              />
+            </MobileDrawer>
+          </>
+        ) : null}
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
+          className={
+            hideSidebar
+              ? 'flex flex-1 items-start justify-center bg-[var(--color-bg)] px-4 py-10 focus:outline-none sm:px-6 sm:py-16'
+              : 'flex-1 bg-[var(--color-bg)] px-4 py-8 focus:outline-none sm:px-6 lg:px-10 lg:py-10'
+          }
         >
-          <div className="mx-auto w-full max-w-6xl">{children}</div>
+          <div className={hideSidebar ? 'w-full' : 'mx-auto w-full max-w-6xl'}>
+            {children}
+          </div>
         </main>
       </div>
     </div>
