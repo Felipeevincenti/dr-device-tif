@@ -155,10 +155,11 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
   });
 
   describe('other better-auth routes', () => {
-    it('keeps the native response for an unknown route', async () => {
+    it('answers an unknown route with the API error contract', async () => {
       const res = await request(server()).get('/api/auth/nope');
 
-      expect({ status: res.status, text: res.text }).toEqual({ status: 404, text: '' });
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({ statusCode: 404, code: 'NOT_FOUND', path: '/api/auth/nope' });
     });
   });
 

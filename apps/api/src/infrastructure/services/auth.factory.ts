@@ -653,8 +653,8 @@ async function normalizeAuthErrorResponse(
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  // The disabled path answers with a plain-text 404; keep the API error contract.
-  const isNotFound = response.status === 404 && pathname === '/api/auth/update-user';
+  // Disabled and unknown paths answer with a plain-text 404; keep the API error contract.
+  const isNotFound = response.status === 404;
   if (!isNotFound && !contentType.includes('application/json')) return response;
 
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
