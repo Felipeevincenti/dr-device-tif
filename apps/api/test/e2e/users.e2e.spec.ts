@@ -206,6 +206,7 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
         user_name: 'anagomez',
         email: 'Ana.Gomez@Example.com',
         phone: '+54 9 11 5555-0000',
+        current_password: PASSWORD,
       });
 
       expect(res.status).toBe(200);
@@ -264,12 +265,33 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
       await dataSource.query('UPDATE users SET deleted_at = now() WHERE id = $1', [owner.id]);
       const before = await readProfileRow(other.id);
 
-      const email = await patchProfile(other.cookie, { email: owner.email });
+      const email = await patchProfile(other.cookie, {
+        email: owner.email,
+        current_password: PASSWORD,
+      });
       const userName = await patchProfile(other.cookie, { user_name: ownerRow.user_name });
 
       expect(email.body).toMatchObject({ statusCode: 409, code: 'EMAIL_ALREADY_EXISTS' });
       expect(userName.body).toMatchObject({ statusCode: 409, code: 'USER_NAME_ALREADY_EXISTS' });
       expect(await readProfileRow(other.id)).toEqual(before);
+    });
+
+    it.each([
+      ['without the current password', {}, 'CURRENT_PASSWORD_REQUIRED'],
+      ['with a wrong current password', { current_password: 'WrongPass1' }, 'INVALID_PASSWORD'],
+    ])('rejects an email change %s', async (_label, extra, code) => {
+      const user = await registerUser();
+      const before = await readProfileRow(user.id);
+
+      const res = await patchProfile(user.cookie, {
+        name: 'Ana',
+        email: `new-${user.email}`,
+        ...extra,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ statusCode: 400, code });
+      expect(await readProfileRow(user.id)).toEqual(before);
     });
 
     it('frees the email and user name of an inactive account', async () => {
@@ -281,6 +303,7 @@ describe('Users E2E API (CU-05..CU-07, CU-10)', () => {
       const res = await patchProfile(other.cookie, {
         email: owner.email,
         user_name: ownerRow.user_name,
+        current_password: PASSWORD,
       });
 
       expect(res.status).toBe(200);

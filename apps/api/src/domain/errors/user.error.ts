@@ -7,6 +7,8 @@ export type UserErrorCode =
   | 'INVALID_PHONE'
   | 'INVALID_ROLE'
   | 'INVALID_PASSWORD_LENGTH'
+  | 'CURRENT_PASSWORD_REQUIRED'
+  | 'INVALID_PASSWORD'
   | 'INVALID_PROFILE_BODY'
   | 'NON_EDITABLE_PROFILE_FIELD'
   | 'EMPTY_PROFILE_UPDATE'
@@ -26,6 +28,11 @@ const USER_ERROR_META: Readonly<
     category: 'VALIDATION',
     message: 'La longitud de la contraseña no es válida',
   },
+  CURRENT_PASSWORD_REQUIRED: {
+    category: 'VALIDATION',
+    message: 'Debes ingresar tu contraseña actual para cambiar el correo electrónico',
+  },
+  INVALID_PASSWORD: { category: 'VALIDATION', message: 'La contraseña actual es incorrecta' },
   INVALID_PROFILE_BODY: {
     category: 'VALIDATION',
     message: 'El cuerpo de la solicitud debe ser un objeto JSON válido',

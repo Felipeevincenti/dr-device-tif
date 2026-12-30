@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
+import { PASSWORD_VERIFIER } from '../../../application/interfaces/password-verifier.interface';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -21,6 +22,7 @@ import type {
   BetterAuthInstance,
   BetterAuthModules,
 } from '../../../infrastructure/services/better-auth-loader.service';
+import { BetterAuthPasswordVerifier } from '../../../infrastructure/services/better-auth-password-verifier.service';
 import { AuthGuard } from '../guards/auth.guard';
 import { RolesGuard } from '../guards/roles.guard';
 
@@ -69,9 +71,20 @@ interface AuthBundle {
       useFactory: (bundle: AuthBundle): BetterAuthModules => bundle.modules,
       inject: [AUTH_BUNDLE],
     },
+    {
+      provide: PASSWORD_VERIFIER,
+      useClass: BetterAuthPasswordVerifier,
+    },
     AuthGuard,
     RolesGuard,
   ],
-  exports: [USER_REPOSITORY, AUTH_INSTANCE, AUTH_MODULES, AuthGuard, RolesGuard],
+  exports: [
+    USER_REPOSITORY,
+    PASSWORD_VERIFIER,
+    AUTH_INSTANCE,
+    AUTH_MODULES,
+    AuthGuard,
+    RolesGuard,
+  ],
 })
 export class AuthModule {}

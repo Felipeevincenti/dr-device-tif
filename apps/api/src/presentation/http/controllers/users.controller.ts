@@ -1,27 +1,30 @@
 import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import type { AuthenticatedUserDto } from '../../../application/dtos/auth/authenticated-user.dto';
-import type { ProfileResponseDto } from '../../../application/dtos/users/profile.dto';
+import type {
+  ProfileResponseDto,
+  UpdateProfileInput,
+} from '../../../application/dtos/users/profile.dto';
 import { GetProfileUseCase } from '../../../application/use-cases/users/get-profile.use-case';
 import { UpdateProfileUseCase } from '../../../application/use-cases/users/update-profile.use-case';
-import type { ProfileInput } from '../../../domain/entities/user.entity';
 import { UserError } from '../../../domain/errors/user.error';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { AuthGuard } from '../guards/auth.guard';
 
-const PROFILE_FIELDS: Readonly<Record<string, keyof ProfileInput>> = {
+const PROFILE_FIELDS: Readonly<Record<string, keyof UpdateProfileInput>> = {
   name: 'name',
   last_name: 'lastName',
   user_name: 'userName',
   email: 'email',
   phone: 'phone',
+  current_password: 'currentPassword',
 };
 
 // Unknown fields (such as `role`) are rejected instead of being silently ignored.
-function parseProfileBody(rawBody: unknown): ProfileInput {
+function parseProfileBody(rawBody: unknown): UpdateProfileInput {
   if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
     throw new UserError('INVALID_PROFILE_BODY');
   }
-  const input: ProfileInput = {};
+  const input: UpdateProfileInput = {};
   for (const [key, value] of Object.entries(rawBody)) {
     if (!Object.hasOwn(PROFILE_FIELDS, key)) {
       throw new UserError('NON_EDITABLE_PROFILE_FIELD', `El campo "${key}" no se puede editar`);

@@ -123,7 +123,17 @@ export interface BetterAuthSessionResult {
   };
 }
 
+export interface BetterAuthContext {
+  internalAdapter: {
+    findCredentialAccount: (userId: string) => Promise<{ password?: string | null } | null>;
+  };
+  password: {
+    verify: (input: { hash: string; password: string }) => Promise<boolean>;
+  };
+}
+
 export interface BetterAuthInstance {
+  $context: Promise<BetterAuthContext>;
   handler: (request: Request) => Promise<Response>;
   api: {
     getSession: (input: { headers: Headers }) => Promise<BetterAuthSessionResult | null>;
